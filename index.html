@@ -1,0 +1,2276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mohamed and the Island Journey</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #050811;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #story-ui {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            max-width: none;
+            box-sizing: border-box;
+            padding: 10px 22px 13px;
+            background: linear-gradient(
+                to bottom,
+                rgba(5, 8, 17, 0.02) 0%,
+                rgba(5, 8, 17, 0.34) 18%,
+                rgba(5, 8, 17, 0.78) 58%,
+                rgba(5, 8, 17, 0.93) 100%
+            );
+            backdrop-filter: blur(4px);
+            border: 0;
+            border-top: 1px solid rgba(255,255,255,0.10);
+            border-radius: 0;
+            box-shadow: 0 -8px 25px rgba(0,0,0,0.22);
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+                "progress progress"
+                "info controls";
+            align-items: end;
+            column-gap: 18px;
+            row-gap: 5px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .scene-info {
+            grid-area: info;
+            min-width: 0;
+            padding: 0 0 2px;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+        }
+
+        #progress-bar-container {
+            grid-area: progress;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        #progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #00c6ff, #ffcc00);
+            transition: width 0.1s linear;
+        }
+
+        #scene-title {
+            margin: 0;
+            font-size: 21px;
+            color: #ffcc00;
+            letter-spacing: 1px;
+            text-shadow: 0 0 12px rgba(255, 204, 0, 0.5);
+        }
+
+        #scene-description {
+            margin: 2px 0 0;
+            font-size: 14px;
+            line-height: 1.42;
+            color: rgba(245,245,245,0.92);
+            min-height: 0;
+            max-width: 1100px;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+            overflow: hidden;
+        }
+
+        .controls-row {
+            grid-area: controls;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 12px;
+            border-top: 0;
+            padding-top: 0;
+            pointer-events: auto;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            padding: 9px 16px;
+            font-size: 14px;
+            font-weight: bold;
+            color: white;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #00c6ff;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background: #00c6ff;
+            color: #000;
+            box-shadow: 0 0 12px #00c6ff;
+        }
+
+        #scene-counter {
+            font-family: monospace;
+            font-size: 13px;
+            color: #aaa;
+        }
+        @media (max-width: 700px) {
+            #story-ui {
+                grid-template-columns: 1fr;
+                grid-template-areas:
+                    "progress"
+                    "info"
+                    "controls";
+                row-gap: 4px;
+            }
+
+            .controls-row {
+                justify-content: space-between;
+            }
+
+            #scene-description {
+                -webkit-line-clamp: 2;
+            }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="story-ui">
+        <div id="progress-bar-container">
+            <div id="progress-bar"></div>
+        </div>
+        <div class="scene-info">
+            <h2 id="scene-title">Loading the Ancient Ooga World...</h2>
+            <p id="scene-description">Gathering the tribe...</p>
+        </div>
+        <div class="controls-row">
+            <span id="scene-counter">SCENE 1 / 30</span>
+            <div class="btn-group">
+                <button onclick="prevScene()">◄ Prev</button>
+                <button id="autoplay-btn" onclick="toggleAutoPlay()">Autoplay: ON</button>
+                <button id="narrator-btn" onclick="toggleNarrator()">Narrator: ON</button>
+                <button onclick="nextScene()">Next ►</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        const SCENE_DURATION_MS = 21000;
+        function getSceneDurationMs(index) {
+            const data = storyData[index];
+            if (!data) return SCENE_DURATION_MS;
+            const words = `${data.title} ${data.desc}`.trim().split(/\s+/).length;
+            const byWords = 2000 + words * 390;
+            return Math.max(SCENE_DURATION_MS, Math.min(26000, byWords));
+        }        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x5ca988);
+        scene.fog = new THREE.FogExp2(0x5ca988, 0.008);
+
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+        sun.position.set(40, 80, 40);
+        sun.castShadow = true;
+        sun.shadow.mapSize.width = 2048;
+        sun.shadow.mapSize.height = 2048;
+        scene.add(sun);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(ambientLight);
+
+        const worldGround = new THREE.Mesh(
+            new THREE.BoxGeometry(500, 2, 500),
+            new THREE.MeshStandardMaterial({ color: 0x5ca988, roughness: 0.9 })
+        );
+        worldGround.position.y = -1;
+        worldGround.receiveShadow = true;
+        scene.add(worldGround);
+
+        // Sign Texture Helper
+        function createSignTexture(text) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#e5a93b';
+            ctx.fillRect(0, 0, 512, 128);
+            ctx.strokeStyle = '#3d2314';
+            ctx.lineWidth = 12;
+            ctx.strokeRect(6, 6, 500, 116);
+            ctx.fillStyle = '#222';
+            ctx.font = '900 48px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 256, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // Exact Blocky R6 Character Model
+        function createRobloxR6(opts = {}, legacyLegColor, legacyHeadColor, legacyAccessoryType) {
+            // Preserve Index 10's object-style API while supporting the positional
+            // calls used by the transplanted Index 9 scenes.
+            if (typeof opts !== 'object' || opts === null) {
+                opts = {
+                    shirtColor: opts,
+                    legColor: legacyLegColor,
+                    headColor: legacyHeadColor,
+                    accessoryType: legacyAccessoryType
+                };
+            }
+            const {
+                shirtColor = 0x5bc0be,
+                legColor = 0x2b2d42,
+                headColor = 0xf5cd2f,
+                accessoryType = null,
+                isChild = false,
+                weapon = null
+            } = opts;
+
+            const avatar = new THREE.Group();
+            const scaleFactor = isChild ? 0.7 : 1;
+            avatar.scale.set(scaleFactor, scaleFactor, scaleFactor);
+
+            const torsoMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.5 });
+            const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: 0.3 });
+            const legMat = new THREE.MeshStandardMaterial({ color: legColor, roughness: 0.6 });
+            const armMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.5 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.85, roughness: 0.25 });
+            const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 });
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 1), torsoMat);
+            torso.position.y = 3;
+            torso.castShadow = true;
+            avatar.add(torso);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), headMat);
+            head.position.y = 4.6;
+            head.castShadow = true;
+            avatar.add(head);
+
+            // Simple Face
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.05), eyeMat);
+            eyeL.position.set(-0.3, 4.7, 0.61);
+            const eyeR = eyeL.clone();
+            eyeR.position.x = 0.3;
+            avatar.add(eyeL, eyeR);
+
+            if (accessoryType === 'helmet') {
+                const helmet = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.65, 1.38), steelMat);
+                helmet.position.y = 5.15;
+                avatar.add(helmet);
+            } else if (accessoryType === 'crown') {
+                const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.65, 0.55, 6), goldMat);
+                crown.position.y = 5.3;
+                avatar.add(crown);
+            } else if (accessoryType === 'oooga_mask') {
+                const mask = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.2), new THREE.MeshStandardMaterial({ color: 0x8b4513 }));
+                mask.position.set(0, 4.6, 0.65);
+                avatar.add(mask);
+            }
+
+            // Arms
+            const leftArmGroup = new THREE.Group();
+            leftArmGroup.position.set(-1.5, 4, 0);
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), armMat);
+            leftArm.position.y = -1;
+            leftArm.castShadow = true;
+            leftArmGroup.add(leftArm);
+            avatar.add(leftArmGroup);
+
+            const rightArmGroup = new THREE.Group();
+            rightArmGroup.position.set(1.5, 4, 0);
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), armMat);
+            rightArm.position.y = -1;
+            rightArm.castShadow = true;
+            rightArmGroup.add(rightArm);
+            avatar.add(rightArmGroup);
+
+            if (weapon === 'sword') {
+                const swordGroup = new THREE.Group();
+                swordGroup.position.set(0, -1.8, 0.2);
+                swordGroup.rotation.x = Math.PI / 2.2;
+                const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.8), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+                const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.12, 0.25), goldMat);
+                hilt.position.y = 0.4;
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.3), steelMat);
+                blade.position.y = 1.8;
+                swordGroup.add(handle, hilt, blade);
+                rightArmGroup.add(swordGroup);
+            } else if (weapon === 'spear') {
+                const spearGroup = new THREE.Group();
+                const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5), new THREE.MeshStandardMaterial({ color: 0x5c3d1e }));
+                const tip = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.8, 4), steelMat);
+                tip.position.y = 2.5;
+                spearGroup.add(shaft, tip);
+                spearGroup.position.set(0, -1, 0.5);
+                spearGroup.rotation.x = Math.PI / 3;
+                rightArmGroup.add(spearGroup);
+            } else if (weapon === 'torch') {
+                const torchGroup = new THREE.Group();
+                const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.5), new THREE.MeshStandardMaterial({ color: 0x3d2314 }));
+                const flame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.4), new THREE.MeshBasicMaterial({ color: 0xff4500 }));
+                flame.position.y = 1.4;
+                torchGroup.add(handle, flame);
+                torchGroup.position.set(0, -1, 0.4);
+                torchGroup.rotation.x = Math.PI / 4;
+                rightArmGroup.add(torchGroup);
+            }
+
+            // Legs
+            const leftLegGroup = new THREE.Group();
+            leftLegGroup.position.set(-0.55, 2, 0);
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 1), legMat);
+            leftLeg.position.y = -1;
+            leftLeg.castShadow = true;
+            leftLegGroup.add(leftLeg);
+            avatar.add(leftLegGroup);
+
+            const rightLegGroup = new THREE.Group();
+            rightLegGroup.position.set(0.55, 2, 0);
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2, 1), legMat);
+            rightLeg.position.y = -1;
+            rightLeg.castShadow = true;
+            rightLegGroup.add(rightLeg);
+            avatar.add(rightLegGroup);
+
+            avatar.rig = { leftArmGroup, rightArmGroup, leftLegGroup, rightLegGroup, torso, head };
+            avatar.walkCycleTime = Math.random() * 10;
+            return avatar;
+        }
+
+        // Cacao Tree as shown in user screenshot
+        function createExactCacaoTree(x, z) {
+            const tree = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.2, 1.5, 12, 16),
+                new THREE.MeshStandardMaterial({ color: 0x5a3825, roughness: 0.9 })
+            );
+            trunk.position.y = 6;
+            trunk.castShadow = true;
+
+            const crown = new THREE.Mesh(
+                new THREE.SphereGeometry(6, 18, 18),
+                new THREE.MeshStandardMaterial({ color: 0x1d4d38, roughness: 0.8 })
+            );
+            crown.position.y = 12;
+            crown.castShadow = true;
+
+            tree.add(trunk, crown);
+            tree.position.set(x, 0, z);
+            return tree;
+        }
+
+        function createCacaoCrate(x, z) {
+            const crateGroup = new THREE.Group();
+            const crate = new THREE.Mesh(
+                new THREE.BoxGeometry(1.8, 1.2, 1.8),
+                new THREE.MeshStandardMaterial({ color: 0x8b5a2b })
+            );
+            crate.position.y = 0.6;
+            crateGroup.add(crate);
+
+            for (let ox = -0.4; ox <= 0.4; ox += 0.8) {
+                for (let oz = -0.4; oz <= 0.4; oz += 0.8) {
+                    const pod = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.35, 8, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x6e3619 })
+                    );
+                    pod.scale.set(0.6, 1.3, 0.6);
+                    pod.position.set(ox, 1.4, oz);
+                    crateGroup.add(pod);
+                }
+            }
+            crateGroup.position.set(x, 0, z);
+            return crateGroup;
+        }
+
+        function createWoodenFence(x, z, length) {
+            const fence = new THREE.Group();
+            const mat = new THREE.MeshStandardMaterial({ color: 0x6f4e37 });
+            for (let i = 0; i < length; i += 3) {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 0.4), mat);
+                post.position.set(i, 1.5, 0);
+                fence.add(post);
+            }
+            const rail1 = new THREE.Mesh(new THREE.BoxGeometry(length, 0.25, 0.2), mat);
+            rail1.position.set(length / 2 - 1.5, 2.2, 0);
+            const rail2 = rail1.clone();
+            rail2.position.y = 1.0;
+            fence.add(rail1, rail2);
+
+            fence.position.set(x, 0, z);
+            return fence;
+        }
+
+        function animateBotWalking(actor, targetX, targetZ, speed = 0.08) {
+            const dx = targetX - actor.position.x;
+            const dz = targetZ - actor.position.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist > 0.3) {
+                actor.rotation.y = Math.atan2(dx, dz);
+                actor.position.x += (dx / dist) * speed;
+                actor.position.z += (dz / dist) * speed;
+
+                actor.walkCycleTime += 0.15;
+                const swing = Math.sin(actor.walkCycleTime) * 0.65;
+                actor.rig.leftArmGroup.rotation.x = swing;
+                actor.rig.rightArmGroup.rotation.x = -swing;
+                actor.rig.leftLegGroup.rotation.x = -swing;
+                actor.rig.rightLegGroup.rotation.x = swing;
+                return true;
+            } else {
+                actor.rig.leftArmGroup.rotation.x = 0;
+                actor.rig.rightArmGroup.rotation.x = 0;
+                actor.rig.leftLegGroup.rotation.x = 0;
+                actor.rig.rightLegGroup.rotation.x = 0;
+                return false;
+            }
+        }
+
+        function createHorse({ bodyColor = 0x6f4e37, maneColor = 0x2b1b12 } = {}) {
+            const horse = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.85 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: maneColor, roughness: 0.9 });
+            const saddleMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.75 });
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 1.25), bodyMat);
+            body.position.y = 2.05;
+            body.castShadow = true;
+            horse.add(body);
+
+            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.3, 0.9), bodyMat);
+            neck.position.set(1.0, 3.25, 0);
+            neck.rotation.z = -0.28;
+            neck.castShadow = true;
+            horse.add(neck);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.85, 0.78), bodyMat);
+            head.position.set(1.7, 4.0, 0);
+            head.rotation.z = -0.05;
+            horse.add(head);
+
+            const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.62), bodyMat);
+            muzzle.position.set(2.28, 3.85, 0);
+            horse.add(muzzle);
+
+            const earL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.55, 0.25), darkMat);
+            const earR = earL.clone();
+            earL.position.set(1.42, 4.45, -0.28);
+            earR.position.set(1.42, 4.45, 0.28);
+            horse.add(earL, earR);
+
+            const mane = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.85, 0.75), darkMat);
+            mane.position.set(0.45, 3.45, 0);
+            mane.rotation.z = -0.18;
+            horse.add(mane);
+
+            const tail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.55), darkMat);
+            tail.position.set(-1.65, 2.8, 0);
+            tail.rotation.z = 0.65;
+            horse.add(tail);
+
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, 1.35), saddleMat);
+            saddle.position.set(-0.15, 2.92, 0);
+            horse.add(saddle);
+
+            const legPositions = [[-0.95,-0.42],[-0.95,0.42],[0.95,-0.42],[0.95,0.42]];
+            const legs = [];
+            legPositions.forEach(([x,z])=>{
+                const leg = new THREE.Group();
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.45, 0.42), bodyMat);
+                upper.position.y = 1.05;
+                const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.5), darkMat);
+                hoof.position.y = 0.25;
+                leg.add(upper, hoof);
+                leg.position.set(x,z===0?-0.42:0.42,z);
+                horse.add(leg);
+                legs.push(leg);
+            });
+            horse.userData.legs = legs;
+            horse.userData.head = head;
+            return horse;
+        }
+
+
+        function createMountedWarrior({bodyColor=0x6f4e37, shirtColor=0x2a9d8f, legColor=0x1d3557, headColor=0xf5cd2f, weapon="sword"} = {}) {
+            const horse = createHorse({bodyColor});
+            const rider = createRobloxR6({shirtColor, legColor, headColor, accessoryType:'helmet', weapon});
+            rider.scale.set(0.82,0.82,0.82);
+            rider.position.set(-0.2, 1.72, 0);
+            rider.rig.leftLegGroup.rotation.z = -0.38;
+            rider.rig.rightLegGroup.rotation.z = 0.38;
+            rider.rig.leftLegGroup.rotation.x = -0.18;
+            rider.rig.rightLegGroup.rotation.x = -0.18;
+            horse.add(rider);
+            horse.userData.rider = rider;
+            return {horse, rider};
+        }
+
+        function createArchitecturalCastle() {
+            const castle = new THREE.Group();
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5a626e, roughness: 0.85 });
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0x8b263e, roughness: 0.6 });
+
+            const frontWall = new THREE.Mesh(new THREE.BoxGeometry(36, 14, 4), stoneMat);
+            frontWall.position.set(0, 7, 0);
+            castle.add(frontWall);
+
+            [-18, 18].forEach(tx => {
+                const tower = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.5, 20, 12), stoneMat);
+                tower.position.set(tx, 10, 0);
+                castle.add(tower);
+
+                const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(5, 7, 12), roofMat);
+                towerRoof.position.set(tx, 23.5, 0);
+                castle.add(towerRoof);
+            });
+
+            return castle;
+        }
+
+        function createHummusBowl() {
+            const bowlGroup = new THREE.Group();
+            const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.35, 0.35, 12), new THREE.MeshStandardMaterial({ color: 0xd4a373 }));
+            const food = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.3, 0.1, 12), new THREE.MeshStandardMaterial({ color: 0xe9c46a }));
+            food.position.y = 0.15;
+            bowlGroup.add(bowl, food);
+            return bowlGroup;
+        }
+
+        function createChocolateBar() {
+            return new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.8), new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.4 }));
+        }
+
+        function createCashBill() {
+            return new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.04, 0.4), new THREE.MeshBasicMaterial({ color: 0x2a9d8f }));
+        }
+
+function createTorch(x, y, z) {
+            const torchGroup = new THREE.Group();
+            torchGroup.position.set(x, y, z);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 3.2), new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 }));
+            pole.position.y = 1.6;
+            pole.castShadow = true;
+            torchGroup.add(pole);
+
+            const light = new THREE.PointLight(0xffaa00, 2.5, 15);
+            light.position.y = 3.2;
+            torchGroup.add(light);
+
+            const flame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.45), new THREE.MeshBasicMaterial({ color: 0xff4500 }));
+            flame.position.y = 3.2;
+            torchGroup.add(flame);
+
+            torchGroup.light = light;
+            return torchGroup;
+        }
+
+
+        // Extra scene dressing: decorative details added without replacing or removing
+        // the original scene objects, animations, or story beats.
+        function addSceneDetails(sceneId, props) {
+            const add = (obj) => { scene.add(obj); props.push(obj); return obj; };
+            const mat = (color, roughness = 0.8, metalness = 0) =>
+                new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+            if (sceneId === 1) {
+                // Ground foliage + a few extra cacao pods and baskets.
+                for (let i = 0; i < 14; i++) {
+                    const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.45 + (i % 3) * 0.12, 8, 6), mat(0x40916c, 1));
+                    tuft.scale.set(1.3, 0.45, 1.0);
+                    tuft.position.set((i % 7) * 6 - 18, 0.35, (i % 2) * 7 + 5);
+                    add(tuft);
+                }
+                for (let i = 0; i < 6; i++) {
+                    const pod = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), mat(0x7f4f24, 0.75));
+                    pod.scale.set(0.7, 1.25, 0.7);
+                    pod.position.set(-16 + i * 6, 0.55, 9 - (i % 2) * 3);
+                    add(pod);
+                }
+            } else if (sceneId === 2) {
+                // Courtyard trim: pennants, serving bowls, and low stone edging.
+                const bannerMat = mat(0x457b9d, 0.6);
+                for (let x = -10; x <= 10; x += 5) {
+                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5), mat(0x5c3d1e));
+                    pole.position.set(x, 2.5, 2.5);
+                    add(pole);
+                    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.8), bannerMat);
+                    flag.position.set(x + 0.55, 3.5, 2.5);
+                    flag.rotation.y = Math.PI;
+                    add(flag);
+                }
+                for (let i = -2; i <= 2; i++) {
+                    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.3, 0.22, 12), mat(0xd9b44a));
+                    bowl.position.set(i * 2.5, 0.15, 4.5);
+                    add(bowl);
+                }
+            } else if (sceneId === 3) {
+                // Battlefield dressing: scattered stones, broken shafts, and dust motes.
+                for (let i = 0; i < 12; i++) {
+                    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + (i % 2) * 0.2), mat(0x6b6258));
+                    rock.position.set((i % 6) * 5.5 - 14, 0.35, 7 - (i % 3) * 4);
+                    add(rock);
+                }
+                for (let i = 0; i < 8; i++) {
+                    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5), mat(0x5c3d1e));
+                    shaft.position.set(-15 + i * 4, 0.8, -9 + (i % 2) * 2);
+                    shaft.rotation.z = (i % 2 ? 0.5 : -0.4);
+                    add(shaft);
+                }
+                const dustMat = new THREE.MeshBasicMaterial({ color: 0xe4d8b4, transparent: true, opacity: 0.18 });
+                for (let i = 0; i < 18; i++) {
+                    const dust = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), dustMat);
+                    dust.position.set((i % 9) * 4 - 16, 1 + (i % 4) * 0.9, -2 + (i % 3) * 5);
+                    add(dust);
+                }
+            } else if (sceneId === 4) {
+                // Coastal cliff dressing: sea foam, mooring rope, and scattered timber.
+                const foamMat = new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.65 });
+                for (let i = 0; i < 12; i++) {
+                    const foam = new THREE.Mesh(new THREE.TorusGeometry(0.5 + (i % 3) * 0.25, 0.08, 6, 16), foamMat);
+                    foam.rotation.x = Math.PI / 2;
+                    foam.position.set(-12 + (i % 6) * 5, 0.22, 8 + (i % 2) * 3);
+                    add(foam);
+                }
+                for (let i = 0; i < 5; i++) {
+                    const timber = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 0.45), mat(0x6f4e37));
+                    timber.position.set(-27 + i * 4, 0.5, 6 + (i % 2) * 2);
+                    timber.rotation.y = i * 0.35;
+                    add(timber);
+                }
+                const rope = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.12, 8, 18), mat(0x8d6e63));
+                rope.position.set(-9.5, 1.0, 4.5);
+                rope.rotation.x = Math.PI / 2;
+                add(rope);
+            } else if (sceneId === 5) {
+                // Ginga arrival details: desert plants, driftwood, and small tide markers.
+                for (let i = 0; i < 7; i++) {
+                    const cactus = new THREE.Group();
+                    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.5, 8), mat(0x588157));
+                    body.position.y = 1.25;
+                    cactus.add(body);
+                    if (i % 2 === 0) {
+                        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.1, 8), mat(0x588157));
+                        arm.position.set(0.5, 1.2, 0);
+                        arm.rotation.z = Math.PI / 2.4;
+                        cactus.add(arm);
+                    }
+                    cactus.position.set(-14 + i * 4.5, 0, 4 + (i % 2) * 2);
+                    add(cactus);
+                }
+                const driftMat = mat(0x7f5539);
+                for (let i = 0; i < 5; i++) {
+                    const drift = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.35, 0.35), driftMat);
+                    drift.position.set(-12 + i * 5, 0.3, 7 - (i % 2) * 3);
+                    drift.rotation.z = (i - 2) * 0.12;
+                    add(drift);
+                }
+            } else if (sceneId === 6) {
+                // Snack plaza details: awning trim, stacked chocolate crates, and signage accents.
+                const trimMat = mat(0xffd166, 0.55);
+                for (let x = -7.5; x <= 7.5; x += 2.5) {
+                    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 0.25), trimMat);
+                    strip.position.set(x, 7.8, -1.8);
+                    add(strip);
+                }
+                const chocMat2 = mat(0x3d2314, 0.35);
+                for (let i = 0; i < 9; i++) {
+                    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.9), chocMat2);
+                    bar.position.set(-6 + (i % 5) * 3, 0.18, 6 + Math.floor(i / 5) * 1.2);
+                    add(bar);
+                }
+                const crateMat2 = mat(0x704214);
+                for (let i = 0; i < 3; i++) {
+                    const crate = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 1.4), crateMat2);
+                    crate.position.set(-11 + i * 11, 0.5, 11);
+                    add(crate);
+                }
+            } else if (sceneId === 7) {
+                // Burning-shop dressing: roof smoke, rubble, and warning lanterns.
+                const smokeMat = new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.18 });
+                for (let i = 0; i < 16; i++) {
+                    const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.45 + (i % 3) * 0.2, 8, 8), smokeMat);
+                    smoke.position.set(-6 + (i % 8) * 1.7, 5 + (i % 4) * 1.0, -5 + (i % 3) * 1.5);
+                    add(smoke);
+                }
+                for (let i = 0; i < 8; i++) {
+                    const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3 + (i % 2) * 0.15), mat(0x3a2f2a));
+                    rubble.position.set(-7 + i * 2, 0.35, 2.8 + (i % 2));
+                    add(rubble);
+                }
+                for (const x of [-7, 7]) {
+                    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff8c42 }));
+                    lamp.position.set(x, 2.5, -0.5);
+                    add(lamp);
+                }
+            } else if (sceneId === 8) {
+                // Legacy scene dressing: marble steps, planters, and gentle ground lights.
+                const stepMat = mat(0xe9ecef, 0.25);
+                for (let i = 0; i < 3; i++) {
+                    const step = new THREE.Mesh(new THREE.BoxGeometry(14 - i * 2, 0.45, 4 - i * 0.5), stepMat);
+                    step.position.set(0, 0.25 + i * 0.45, 5 - i * 0.6);
+                    add(step);
+                }
+                for (const x of [-10, 10]) {
+                    const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 0.8, 10), mat(0xc9c5ba));
+                    planter.position.set(x, 0.4, 6);
+                    add(planter);
+                    const plant = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), mat(0x74c69d));
+                    plant.position.set(x, 1.35, 6);
+                    add(plant);
+                }
+                for (const x of [-13, 13]) {
+                    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+                    orb.position.set(x, 2.2, 4);
+                    add(orb);
+                }
+            }
+        }
+
+        function createAlHumsFlag() {
+            const g = new THREE.Group();
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.08, 5.5, 8),
+                new THREE.MeshStandardMaterial({ color: 0x5b4325, roughness: 0.9 })
+            );
+            pole.position.y = 2.75;
+            g.add(pole);
+
+            const makeTexture = (mirror = false) => {
+                const c = document.createElement('canvas');
+                c.width = 800; c.height = 360;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.strokeStyle = '#9b9b9b';
+                ctx.lineWidth = 10;
+                ctx.strokeRect(5, 5, c.width - 10, c.height - 10);
+                if (mirror) { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+                ctx.fillStyle = '#080808';
+                ctx.font = '900 104px Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('AL-HUMS', c.width / 2, c.height / 2 + 4);
+                return new THREE.CanvasTexture(c);
+            };
+
+            const geo = new THREE.PlaneGeometry(3.2, 1.44);
+            const front = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: makeTexture(false), roughness: 0.7, side: THREE.FrontSide }));
+            const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: makeTexture(true), roughness: 0.7, side: THREE.FrontSide }));
+            front.position.set(1.6, 4.45, 0);
+            back.position.set(1.6, 4.45, 0);
+            back.rotation.y = Math.PI;
+            g.add(front, back);
+            g.flag = front;
+            return g;
+        }
+
+
+        // ===== OOGA OOGA STORY HELPERS =====
+        function createOogaCharacter(opts = {}) {
+            const { shirtColor = 0x5a3825, legColor = 0x3b2415, isChild = false, weapon = null } = opts;
+            const avatar = createRobloxR6({
+                shirtColor,
+                legColor,
+                headColor: 0xc58b55,
+                isChild
+            });
+            // Wild curly hair made from overlapping dark spheres.
+            const hair = new THREE.Group();
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x19130f, roughness: 0.9 });
+            for (let i = -2; i <= 2; i++) {
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), hairMat);
+                puff.position.set(i * 0.25, 5.05 + (Math.abs(i) % 2) * 0.1, 0);
+                hair.add(puff);
+            }
+            const bandMat = new THREE.MeshStandardMaterial({ color: 0xb88937, roughness: 0.8 });
+            const band = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 1.3), bandMat);
+            band.position.y = 5.15;
+            hair.add(band);
+            avatar.add(hair);
+            addVisibleOogaEyes(avatar);
+
+            // Primitive one-shoulder animal-skin drape + rope belt.
+            const hideMat = new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 1 });
+            const hide = new THREE.Mesh(new THREE.BoxGeometry(2.05, 2.5, 1.12), hideMat);
+            hide.position.set(0, 3.0, 0.03);
+            hide.rotation.z = -0.08;
+            avatar.add(hide);
+            const beltMat = new THREE.MeshStandardMaterial({ color: 0x4b2e1a, roughness: 1 });
+            const belt = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.08, 8, 24), beltMat);
+            belt.rotation.x = Math.PI / 2;
+            belt.position.y = 2.05;
+            avatar.add(belt);
+
+            if (weapon === 'club') {
+                const g = new THREE.Group();
+                const wood = new THREE.MeshStandardMaterial({ color: 0x5b3a1e });
+                const h = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.2, 8), wood);
+                const end = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), wood);
+                end.position.y = 1.05;
+                g.add(h, end);
+                g.position.set(0.2, 2.0, 0.6);
+                g.rotation.z = -0.4;
+                avatar.rig.rightArmGroup.add(g);
+            }
+            if (weapon === 'spear') {
+                const g = new THREE.Group();
+                const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.3), new THREE.MeshStandardMaterial({ color: 0x5b3a1e }));
+                const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 5), new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.7 }));
+                tip.position.y = 2.35;
+                g.add(shaft, tip);
+                g.position.set(0, -0.7, 0.4);
+                g.rotation.z = -0.25;
+                avatar.rig.rightArmGroup.add(g);
+            }
+            return avatar;
+        }
+
+        function createTent(x, z, scale = 1) {
+            const g = new THREE.Group();
+            const cloth = new THREE.MeshStandardMaterial({ color: 0xc58a55, roughness: 0.9 });
+            const left = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.4, 4), cloth);
+            left.rotation.y = Math.PI / 4;
+            left.scale.set(1.15, 1, 0.7);
+            left.position.y = 2.2;
+            g.add(left);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x6d4c41 });
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2), mat);
+            pole.position.y = 2.6;
+            g.add(pole);
+            const flap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, 0.15), new THREE.MeshStandardMaterial({ color: 0x8f6138 }));
+            flap.position.set(0, 1.7, 1.55);
+            g.add(flap);
+            g.position.set(x, 0, z);
+            g.scale.setScalar(scale);
+            return g;
+        }
+
+        function createFire(x, z, size = 1.0) {
+            const g = new THREE.Group();
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8 * size, 0.95 * size, 0.3 * size, 10), new THREE.MeshStandardMaterial({ color: 0x2f251d }));
+            base.position.y = 0.15;
+            g.add(base);
+            for (let i = 0; i < 5; i++) {
+                const flame = new THREE.Mesh(new THREE.ConeGeometry((0.2 + Math.random() * 0.12) * size, (0.8 + Math.random() * 0.5) * size, 7), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xff8c00 : 0xffd54f }));
+                flame.position.set((Math.random() - 0.5) * 0.5, 0.55 * size + Math.random() * 0.2, (Math.random() - 0.5) * 0.5);
+                g.add(flame);
+            }
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function createTarget(x, z) {
+            const g = new THREE.Group();
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 4), new THREE.MeshStandardMaterial({ color: 0x6b4a2d }));
+            post.position.y = 2;
+            g.add(post);
+            const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.22, 24), new THREE.MeshStandardMaterial({ color: 0xd7c4a2 }));
+            ring.rotation.x = Math.PI / 2;
+            ring.position.set(0, 2.3, 0);
+            g.add(ring);
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function createArrow(from, to) {
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.4), new THREE.MeshStandardMaterial({ color: 0x2c2218 }));
+            shaft.position.copy(from);
+            shaft.lookAt(to);
+            shaft.rotateX(Math.PI / 2);
+            shaft.userData.from = from.clone();
+            shaft.userData.to = to.clone();
+            shaft.userData.t = 0;
+            return shaft;
+        }
+
+        function createRock(x, y, z, s = 1) {
+            const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), new THREE.MeshStandardMaterial({ color: 0x5c5853, roughness: 1 }));
+            r.position.set(x, y, z);
+            r.rotation.set(Math.random(), Math.random(), Math.random());
+            return r;
+        }
+
+        function createDrum(x, z) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 1.1, 12), new THREE.MeshStandardMaterial({ color: 0x6b3f25 }));
+            body.position.y = 0.55;
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xd5b07a }));
+            top.position.y = 1.12;
+            g.add(body, top);
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function makeWalkingGroup(group, targetX, targetZ, speed = 0.05) {
+            group.forEach((a, i) => {
+                animateBotWalking(a, targetX + (i % 3) * 1.2, targetZ + Math.floor(i / 3) * 2, speed);
+            });
+        }
+
+
+        function createTorch(x, z, scale = 1) {
+            const g = new THREE.Group();
+            const handle = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.09 * scale, 0.11 * scale, 1.9 * scale, 8),
+                new THREE.MeshStandardMaterial({ color: 0x4b2e1a, roughness: 0.95 })
+            );
+            handle.position.y = 1.0 * scale;
+            g.add(handle);
+            const flame = new THREE.Mesh(
+                new THREE.ConeGeometry(0.25 * scale, 0.65 * scale, 7),
+                new THREE.MeshBasicMaterial({ color: 0xff7a18 })
+            );
+            flame.position.y = 2.15 * scale;
+            g.add(flame);
+            const glow = new THREE.PointLight(0xff8c33, 1.4 * scale, 7 * scale);
+            glow.position.y = 2.0 * scale;
+            g.add(glow);
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function createBuffalo(x, z, scale = 1) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.BoxGeometry(4.0 * scale, 2.1 * scale, 1.8 * scale),
+                new THREE.MeshStandardMaterial({ color: 0x5c4633, roughness: 0.95 })
+            );
+            body.position.y = 2.0 * scale;
+            g.add(body);
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5 * scale, 1.5 * scale, 1.5 * scale),
+                new THREE.MeshStandardMaterial({ color: 0x4a3627, roughness: 0.95 })
+            );
+            head.position.set(2.1 * scale, 2.25 * scale, 0);
+            g.add(head);
+            const hornMat = new THREE.MeshStandardMaterial({ color: 0xd6c3a2, roughness: 0.8 });
+            [-1, 1].forEach(zoff => {
+                const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 1.0 * scale, 6), hornMat);
+                horn.rotation.z = Math.PI / 2;
+                horn.position.set(2.75 * scale, 2.85 * scale, zoff * 0.55 * scale);
+                g.add(horn);
+            });
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1e });
+            [-1, 1].forEach(xoff => {
+                [-1, 1].forEach(zoff => {
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55 * scale, 1.7 * scale, 0.55 * scale), legMat);
+                    leg.position.set(xoff * 1.25 * scale, 0.85 * scale, zoff * 0.55 * scale);
+                    g.add(leg);
+                });
+            });
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function createCanoe(x, z) {
+            const g = new THREE.Group();
+            const hull = new THREE.Mesh(
+                new THREE.BoxGeometry(7, 0.9, 2.1),
+                new THREE.MeshStandardMaterial({ color: 0x6f4228, roughness: 0.9 })
+            );
+            hull.position.y = 0.55;
+            g.add(hull);
+            const rim = new THREE.Mesh(
+                new THREE.BoxGeometry(7.2, 0.25, 2.35),
+                new THREE.MeshStandardMaterial({ color: 0x4b2b1a, roughness: 0.9 })
+            );
+            rim.position.y = 1.0;
+            g.add(rim);
+            const seat = new THREE.Mesh(
+                new THREE.BoxGeometry(2.0, 0.18, 1.6),
+                new THREE.MeshStandardMaterial({ color: 0x8b5a3c })
+            );
+            seat.position.set(0, 1.15, 0);
+            g.add(seat);
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        function createBucket(x, z) {
+            const g = new THREE.Group();
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.65, 0.55, 0.9, 12),
+                new THREE.MeshStandardMaterial({ color: 0x8a5b38, roughness: 0.9 })
+            );
+            body.position.y = 0.45;
+            g.add(body);
+            const handle = new THREE.Mesh(
+                new THREE.TorusGeometry(0.62, 0.07, 8, 20, Math.PI),
+                new THREE.MeshStandardMaterial({ color: 0x3e2a20, roughness: 0.9 })
+            );
+            handle.rotation.z = Math.PI;
+            handle.position.y = 0.95;
+            g.add(handle);
+            g.position.set(x, 0, z);
+            return g;
+        }
+
+        // Keep Ooga faces readable even in scenes where they would otherwise be too far away.
+        function addVisibleOogaEyes(avatar) {
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            [-0.3, 0.3].forEach(x => {
+                const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.05), eyeMat);
+                eye.position.set(x, 4.72, 0.63);
+                avatar.add(eye);
+            });
+        }
+
+
+        // ===== ISLAND JOURNEY HELPERS =====
+        function addIslandTree(props, x, z, scale=1, palm=false) {
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45*scale,0.72*scale,6.5*scale,10), new THREE.MeshStandardMaterial({color:palm?0x76502f:0x5a3825, roughness:1}));
+            trunk.position.set(x,3.25*scale,z); scene.add(trunk); props.push(trunk);
+            if (palm) {
+                const top = new THREE.Group();
+                for(let i=0;i<7;i++){
+                    const leaf=new THREE.Mesh(new THREE.BoxGeometry(0.22*scale,3.5*scale,0.45*scale),new THREE.MeshStandardMaterial({color:0x2f6b3b,roughness:0.9}));
+                    leaf.position.set(Math.cos(i*Math.PI*2/7)*1.1*scale,0,Math.sin(i*Math.PI*2/7)*1.1*scale);
+                    leaf.rotation.z=(i-Math.floor(7/2))*0.16; leaf.rotation.y=i*Math.PI*2/7;
+                    top.add(leaf);
+                }
+                top.position.set(x,6.5*scale,z); scene.add(top); props.push(top);
+            } else {
+                const crown=new THREE.Mesh(new THREE.SphereGeometry(2.9*scale,12,10),new THREE.MeshStandardMaterial({color:0x2d6a4f,roughness:0.95}));
+                crown.position.set(x,7.1*scale,z); scene.add(crown); props.push(crown);
+            }
+        }
+        function addIslandRockField(props, positions, size=1){
+            positions.forEach(p=>{const r=createRock(p[0],p[1]||0.35,p[2],(p[3]||1)*size);scene.add(r);props.push(r);});
+        }
+        function createIslandHouse(x,z,scale=1,color=0xc58a55){
+            const g=new THREE.Group();
+            const wall=new THREE.Mesh(new THREE.BoxGeometry(5*scale,3.2*scale,4*scale),new THREE.MeshStandardMaterial({color,roughness:0.95}));wall.position.y=1.6*scale;g.add(wall);
+            const roof=new THREE.Mesh(new THREE.ConeGeometry(3.7*scale,2.2*scale,4),new THREE.MeshStandardMaterial({color:0x7c5a3a,roughness:0.95}));roof.position.y=4.25*scale;roof.rotation.y=Math.PI/4;g.add(roof);
+            const door=new THREE.Mesh(new THREE.BoxGeometry(0.9*scale,1.7*scale,0.15*scale),new THREE.MeshStandardMaterial({color:0x3c2a1e}));door.position.set(0,0.85*scale,2.03*scale);g.add(door);
+            const windowMat=new THREE.MeshStandardMaterial({color:0x8ed1d1,emissive:0x17313a,emissiveIntensity:0.35});
+            [-1.45,1.45].forEach(wx=>{const w=new THREE.Mesh(new THREE.BoxGeometry(0.7*scale,0.7*scale,0.12*scale),windowMat);w.position.set(wx,2.0*scale,2.03*scale);g.add(w);});
+            g.position.set(x,0,z);return g;
+        }
+        function createRuinedWall(x,z,w=6,h=3){
+            const g=new THREE.Group(); const mat=new THREE.MeshStandardMaterial({color:0x6e6b62,roughness:1});
+            const wall=new THREE.Mesh(new THREE.BoxGeometry(w,h,0.7),mat);wall.position.y=h/2;g.add(wall);
+            for(let i=0;i<4;i++){const stone=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.55,0.8),mat);stone.position.set(-w/2+0.8+i*1.5,h+0.3+(i%2)*0.4,0);g.add(stone);}g.position.set(x,0,z);return g;
+        }
+        function createSign(text,x,y,z,scale=1){
+            const c=document.createElement('canvas');c.width=512;c.height=160;const ctx=c.getContext('2d');ctx.fillStyle='#d9c08c';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#3b2415';ctx.font='bold 56px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,80);
+            const m=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),roughness:0.8});const s=new THREE.Mesh(new THREE.BoxGeometry(4*scale,1.25*scale,0.18),m);s.position.set(x,y,z);return s;
+        }
+        function createWaterfall(x,z,scale=1,mountainTopZ=null,mountainBottomZ=null,topY=15){
+            const g=new THREE.Group();
+            const waterMat=new THREE.MeshStandardMaterial({color:0x45b5ea,transparent:true,opacity:0.82,roughness:0.18,metalness:0.02,side:THREE.DoubleSide});
+            // A tapered sheet whose top edge meets the mountain face instead of floating in front of it.
+            const halfW=2.05*scale;
+            const topZ=(mountainTopZ===null?z:mountainTopZ)+0.12;
+            const bottomZ=(mountainBottomZ===null?z:mountainBottomZ)+0.32;
+            const verts=new Float32Array([
+                x-halfW,0.2,bottomZ,  x+halfW,0.2,bottomZ,
+                x-halfW,topY,topZ,   x+halfW,topY,topZ
+            ]);
+            const geom=new THREE.BufferGeometry();
+            geom.setAttribute('position',new THREE.BufferAttribute(verts,3));
+            geom.setIndex([0,1,3,0,3,2]);
+            geom.computeVertexNormals();
+            const water=new THREE.Mesh(geom,waterMat);
+            g.add(water);
+
+            // Small source sheet pressed against the rock where the waterfall begins.
+            const source=new THREE.Mesh(new THREE.BoxGeometry(4.2*scale,0.22,1.15*scale),waterMat);
+            source.position.set(x,topY-0.08,topZ+0.48);
+            source.rotation.x=-0.12;
+            g.add(source);
+
+            for(let i=0;i<7;i++){
+                const drop=new THREE.Mesh(new THREE.SphereGeometry(0.15*scale,8,8),new THREE.MeshBasicMaterial({color:0xd8f7ff,transparent:true,opacity:0.82}));
+                drop.position.set(x+(i-3)*0.62*scale,1.2*scale+((i*1.35)%4),bottomZ+0.18);
+                g.add(drop);
+            }
+            return g;
+        }
+
+        function createCliffMountain(props,{x=0,y=0,z=-22,height=28,bottomRadius=18,topRadius=4.5,steps=9,waterX=-8,waterZ=-6,waterScale=1}={}){
+            // One continuous, irregular mountain body with two smaller attached side peaks.
+            // The side peaks overlap the main body so the silhouette reads like a real
+            // mountain range: one dominant central mountain with lower shoulders.
+            const stoneMats=[
+                new THREE.MeshStandardMaterial({color:0x787b74,roughness:1}),
+                new THREE.MeshStandardMaterial({color:0x70746e,roughness:1}),
+                new THREE.MeshStandardMaterial({color:0x696d67,roughness:1})
+            ];
+            const segs=24;
+            function buildBody(cx,cy,cz,h,bottomR,topR,material,detailPhase=0){
+                const rings=7;
+                const verts=[];
+                for(let r=0;r<rings;r++){
+                    const ty=r/(rings-1);
+                    const yy=cy + ty*h;
+                    const baseR=bottomR*(1-ty*0.92) + topR*(ty*0.92);
+                    for(let i=0;i<segs;i++){
+                        const a=i/segs*Math.PI*2;
+                        const wobble=1 + 0.05*Math.sin(i*2.7+r*1.8+detailPhase) + 0.028*Math.cos(i*5.1-r+detailPhase);
+                        const rr=baseR*wobble;
+                        verts.push(cx+Math.cos(a)*rr, yy, cz+Math.sin(a)*rr);
+                    }
+                }
+                const indices=[];
+                for(let r=0;r<rings-1;r++) for(let i=0;i<segs;i++){
+                    const a=r*segs+i, b=r*segs+(i+1)%segs, c=(r+1)*segs+(i+1)%segs, d=(r+1)*segs+i;
+                    indices.push(a,d,c,a,c,b);
+                }
+                const topIndex=verts.length/3;
+                verts.push(cx,cy+h+0.18,cz);
+                for(let i=0;i<segs;i++){ const a=(rings-1)*segs+i, b=(rings-1)*segs+(i+1)%segs; indices.push(a,topIndex,b); }
+                const geom=new THREE.BufferGeometry();
+                geom.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+                geom.setIndex(indices); geom.computeVertexNormals();
+                const mesh=new THREE.Mesh(geom,material); mesh.castShadow=true; mesh.receiveShadow=true;
+                scene.add(mesh); props.push(mesh);
+                return mesh;
+            }
+
+            const mountain=buildBody(x,y,z,height,bottomRadius,topRadius,stoneMats[0],0);
+
+            // Smaller shoulder mountains overlap the main mountain at their bases.
+            const sideOffset=Math.max(10.5,bottomRadius*0.82);
+            const sideDepth=z-0.8;
+            const sideHeight=height*0.58;
+            const sideBottom=bottomRadius*0.60;
+            const sideTop=Math.max(2.7,topRadius*0.68);
+            buildBody(x-sideOffset,y,sideDepth,sideHeight,sideBottom,sideTop,stoneMats[1],1.7);
+            buildBody(x+sideOffset,y,sideDepth,sideHeight,sideBottom,sideTop,stoneMats[2],3.4);
+
+            const ledges=[];
+            for(let i=0;i<steps;i++){
+                const ty=0.10 + i*(0.78/Math.max(1,steps-1));
+                const centerY=y+ty*height;
+                const radius=bottomRadius*(1-ty*0.92) + topRadius*(ty*0.92);
+                const width=Math.max(6.8,12.5-i*0.52);
+                const zFront=z+radius+0.9;
+                const px=x + (i%2===0?-0.45:0.45);
+                const slab=new THREE.Mesh(new THREE.BoxGeometry(width,0.65,2.9),new THREE.MeshStandardMaterial({color:i%2?0x89877f:0x7f7d76,roughness:1}));
+                slab.position.set(px,centerY,zFront);
+                scene.add(slab); props.push(slab); ledges.push(slab);
+                const lip=new THREE.Mesh(new THREE.BoxGeometry(width,0.28,0.28),new THREE.MeshStandardMaterial({color:0x5f625e,roughness:1}));
+                lip.position.set(px,centerY+0.42,zFront+1.30); scene.add(lip); props.push(lip);
+            }
+
+            const surfaceAt=(yy)=>bottomRadius*(1-(yy/Math.max(1,height))*0.92)+topRadius*((yy/Math.max(1,height))*0.92); const fallTopY=Math.min(height*0.58,18); const fallTopZ=z+surfaceAt(fallTopY)+0.28; const fallBottomZ=z+bottomRadius+0.95; const fall=createWaterfall(x+waterX,waterZ,waterScale,fallTopZ,fallBottomZ,fallTopY); scene.add(fall); props.push(fall);
+            const pool=new THREE.Mesh(new THREE.CylinderGeometry(7.4,7.4,0.32,32),new THREE.MeshStandardMaterial({color:0x3d9ee3,roughness:0.08}));
+            pool.position.set(x+waterX,0.17,waterZ+2.7); scene.add(pool); props.push(pool);
+            return {body:mountain,ledges,pool};
+        }
+        function createFish(){
+            const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.5,0.45),new THREE.MeshStandardMaterial({color:0xd9a441}));body.position.y=0.4;g.add(body);const tail=new THREE.Mesh(new THREE.ConeGeometry(0.45,0.8,4),new THREE.MeshStandardMaterial({color:0x8f6a28}));tail.rotation.z=-Math.PI/2;tail.position.set(-1,0.4,0);g.add(tail);return g;
+        }
+        function createWindLines(props,x,z,count=12){
+            for(let i=0;i<count;i++){const line=new THREE.Mesh(new THREE.BoxGeometry(1.2+(i%3)*0.5,0.04,0.06),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.18}));line.position.set(x+(i%4)*2-3,1.4+(i%3)*0.6,z-(i%5));scene.add(line);props.push(line);}
+        }
+        function createBoatWake(props, boat){
+            for(let i=0;i<8;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(0.6+(i%3)*0.25,0.06,6,14),new THREE.MeshBasicMaterial({color:0xdff8ff,transparent:true,opacity:0.5}));ring.rotation.x=Math.PI/2;ring.position.set(-2+i*0.8,0.15,boat.position.z+((i%2)*0.5-0.25));scene.add(ring);props.push(ring);}
+        }
+
+        const storyData = [
+            {
+                title: "1. Arrival at the Nile",
+                desc: "After leaving the island behind, Mohamed reaches the Nile at sunrise. A broad blue river opens before him, and a grand Egyptian palace with tall columns, side buildings, palms, and distant pyramids dominates the far bank as the civilization comes into view.",
+                camPos: [0, 13, 36],
+                camLookAt: [0, 6, -9],
+                skyColor: 12176356,
+                setup: () => {
+                    worldGround.material.color.setHex(0x7f8d72);scene.fog.color.setHex(0xb9cbe4);const props=[];
+                    const water=new THREE.Mesh(new THREE.PlaneGeometry(120,80),new THREE.MeshStandardMaterial({color:0x2f8fc7,roughness:0.16,metalness:0.04}));water.rotation.x=-Math.PI/2;water.position.set(0,0,4);scene.add(water);props.push(water);
+                    const leftBank=new THREE.Mesh(new THREE.BoxGeometry(26,1.0,34),new THREE.MeshStandardMaterial({color:0xd9b77a,roughness:1}));leftBank.position.set(-30,0.25,-10);scene.add(leftBank);props.push(leftBank);
+                    const rightBank=leftBank.clone();rightBank.position.x=30;scene.add(rightBank);props.push(rightBank);
+                    const delta=new THREE.Mesh(new THREE.BoxGeometry(50,0.7,14),new THREE.MeshStandardMaterial({color:0xe0c38a,roughness:1}));delta.position.set(0,0.35,-13);scene.add(delta);props.push(delta);
+                    const palace=new THREE.Group();
+                    const hall=new THREE.Mesh(new THREE.BoxGeometry(22,7,7),new THREE.MeshStandardMaterial({color:0xf0dfab,roughness:0.95}));hall.position.y=3.5;palace.add(hall);
+                    const roof=new THREE.Mesh(new THREE.BoxGeometry(24,0.7,8),new THREE.MeshStandardMaterial({color:0xc79e5d}));roof.position.y=7.2;palace.add(roof);
+                    for(let x=-9;x<=9;x+=3){const col=new THREE.Mesh(new THREE.CylinderGeometry(0.65,0.75,9,12),new THREE.MeshStandardMaterial({color:0xf6edd0}));col.position.set(x,4.5,4.0);palace.add(col);}
+                    const stair=new THREE.Mesh(new THREE.BoxGeometry(13,1.0,4),new THREE.MeshStandardMaterial({color:0xc7ab70}));stair.position.set(0,0.5,4.0);palace.add(stair);
+                    const door=new THREE.Mesh(new THREE.BoxGeometry(3.2,5.2,0.35),new THREE.MeshStandardMaterial({color:0x5a4635}));door.position.set(0,2.65,7.55);palace.add(door);
+                    for(let side of [-1,1]){for(let z=0;z<2;z++){const wing=new THREE.Mesh(new THREE.BoxGeometry(8,4.5,5),new THREE.MeshStandardMaterial({color:0xe7d19d}));wing.position.set(side*17,2.25,-2-z*6);palace.add(wing);}}
+                    palace.position.set(0,0,-16);scene.add(palace);props.push(palace);
+                    const boat=createCanoe(0,10);boat.position.set(0,0.25,9);scene.add(boat);props.push(boat);
+                    const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,1.45,9);scene.add(m);props.push(m);
+                    for(let x=-18;x<=18;x+=6){const reed=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.12,3,6),new THREE.MeshStandardMaterial({color:0x5b7c47}));reed.position.set(x,1.5,-10);scene.add(reed);props.push(reed);}
+                    for(let x=-22;x<=22;x+=11){const p=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.65,6.5,8),new THREE.MeshStandardMaterial({color:0x66462e}));p.position.set(x,3.25,-11);scene.add(p);props.push(p);const c=new THREE.Mesh(new THREE.SphereGeometry(2.4,10,10),new THREE.MeshStandardMaterial({color:0x2f6f45}));c.position.set(x,7.3,-11);scene.add(c);props.push(c);}
+                    const pyramid=(x,z,s)=>{const p=new THREE.Mesh(new THREE.ConeGeometry(6*s,10*s,4),new THREE.MeshStandardMaterial({color:0xbca06b,roughness:0.95}));p.rotation.y=Math.PI/4;p.position.set(x,5.0*s,z);scene.add(p);props.push(p);};pyramid(-16,-25,1.0);pyramid(12,-28,1.35);
+                    let t=0;return{actors:props,update:()=>{t+=0.02;boat.position.z-=0.035;m.position.z=boat.position.z;if(boat.position.z<3){boat.position.z=9;}}};
+                }
+            },
+            {
+                title: "2. The River Harbor",
+                desc: "Mohamed reaches a crowded river harbor surrounded by blue Nile water. He walks straight along a stone quay while markets and warehouses line both sides. Sailboats unload grain, baskets, papyrus, stone, and pottery, and the great palace stands ahead beyond the harbor road.",
+                camPos: [10, 13, 31],
+                camLookAt: [0, 5, -5],
+                skyColor: 10466983,
+                setup: () => {
+                    worldGround.material.color.setHex(0x827b68);scene.fog.color.setHex(0x9fb6a7);const props=[];
+                    const water=new THREE.Mesh(new THREE.PlaneGeometry(100,60),new THREE.MeshStandardMaterial({color:0x2f8fc7,roughness:0.16,metalness:0.04}));water.rotation.x=-Math.PI/2;water.position.set(0,-0.18,-2);scene.add(water);props.push(water);
+                    const quay=new THREE.Mesh(new THREE.BoxGeometry(22,1.0,44),new THREE.MeshStandardMaterial({color:0x9b8b70,roughness:0.95}));quay.position.set(0,0.45,2);scene.add(quay);props.push(quay);
+                    const edgeL=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,44),new THREE.MeshStandardMaterial({color:0x6e6657}));edgeL.position.set(-12,0.55,2);scene.add(edgeL);props.push(edgeL);
+                    const edgeR=edgeL.clone();edgeR.position.x=12;scene.add(edgeR);props.push(edgeR);
+                    for(let z=-17;z<=20;z+=5){for(const x of [-9,9]){const post=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,2.4,8),new THREE.MeshStandardMaterial({color:0x5b3824}));post.position.set(x,1.2,z);scene.add(post);props.push(post);}}
+                    const makeShop=(x,z,roofColor,wallColor)=>{const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(7,4.2,6),new THREE.MeshStandardMaterial({color:wallColor,roughness:1}));body.position.y=2.1;g.add(body);const roof=new THREE.Mesh(new THREE.ConeGeometry(5.4,2.8,4),new THREE.MeshStandardMaterial({color:roofColor,roughness:0.95}));roof.rotation.y=Math.PI/4;roof.position.y=5.6;g.add(roof);const awn=new THREE.Mesh(new THREE.BoxGeometry(7.4,0.4,2.0),new THREE.MeshStandardMaterial({color:0xb38b5b}));awn.position.set(0,3.4,3.5);g.add(awn);g.position.set(x,0,z);scene.add(g);props.push(g);return g;};
+                    for(let i=0;i<3;i++){makeShop(-20,-15+i*11,0x8b5a3a,0xc7ac7d);makeShop(20,-15+i*11,0x7c5b43,0xc3a87b);}
+                    const stalls=[];for(let i=0;i<8;i++){const x=(i%2===0?-9:9);const z=-13+Math.floor(i/2)*8;const base=new THREE.Mesh(new THREE.BoxGeometry(6,0.45,3.2),new THREE.MeshStandardMaterial({color:i%2?0x8d6d48:0xb07c4b}));base.position.set(x,1.25,z);scene.add(base);stalls.push(base);props.push(base);const roof=new THREE.Mesh(new THREE.BoxGeometry(6.5,0.3,3.8),new THREE.MeshStandardMaterial({color:i%2?0x6d523a:0x7f5b3b}));roof.position.set(x,4.8,z);scene.add(roof);props.push(roof);for(let j=0;j<3;j++){const jar=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.45,0.8,10),new THREE.MeshStandardMaterial({color:0xc68b55}));jar.position.set(x-2+j*2,1.9,z-0.2);scene.add(jar);props.push(jar);}}
+                    const palace=new THREE.Group();const hall=new THREE.Mesh(new THREE.BoxGeometry(18,7,8),new THREE.MeshStandardMaterial({color:0xd8c093,roughness:1}));hall.position.y=3.5;palace.add(hall);for(let i=-2;i<=2;i++){const col=new THREE.Mesh(new THREE.CylinderGeometry(0.8,1.0,8.5,10),new THREE.MeshStandardMaterial({color:0xf0dfb6}));col.position.set(i*3.5,4.25,5);palace.add(col);}const roof=new THREE.Mesh(new THREE.ConeGeometry(11,4.5,4),new THREE.MeshStandardMaterial({color:0xc58d4a}));roof.rotation.y=Math.PI/4;roof.position.y=9.3;palace.add(roof);palace.position.set(0,0,-25);scene.add(palace);props.push(palace);
+                    const boats=[];for(let i=0;i<5;i++){const b=createCanoe(-7+i*3.5, -12 + (i%2)*5);b.scale.setScalar(0.9+(i%2)*0.1);b.position.y=0.35;scene.add(b);boats.push(b);props.push(b);}
+                    const porters=[];for(let i=0;i<10;i++){const o=createRobloxR6({shirtColor:i%2?0xc49a6c:0xa97951,legColor:0x6b4f2e,headColor:0xf0c85a});o.position.set((i%2?-9:9),0,-13+Math.floor(i/2)*5.5);scene.add(o);porters.push(o);props.push(o);}
+                    const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,17);scene.add(m);props.push(m);
+                    let t=0;return{actors:props,update:()=>{t+=0.04;const moving=animateBotWalking(m,0,-18,0.035);porters.forEach((o,i)=>{const side=i%2?-9:9;const target=-8+(Math.floor(i/2)%4)*4;animateBotWalking(o,side,target,0.018);o.rig.rightArmGroup.rotation.x=-0.65+Math.sin(t*2+i)*0.12;});boats.forEach((b,i)=>{b.position.x+=0.012*(i%2?1:-1);b.rotation.y=Math.sin(t*0.6+i)*0.03;});}};
+                }
+            },
+            {
+                title: "3. The City of Stone",
+                desc: "Mohamed walks straight down the broad central avenue of the Egyptian city. Markets, homes, shaded awnings, jars, baskets, and busy residents line both sides of his path, while a grand palace stands directly ahead at the far end of the avenue.",
+                camPos: [0, 11, 32],
+                camLookAt: [0, 5, -10],
+                skyColor: 12165754,
+                setup: () => {
+                    worldGround.material.color.setHex(0xc8aa76);scene.fog.color.setHex(0xd3bc8b);const props=[];
+
+                    // Broad central avenue — deliberately kept completely clear for Mohamed.
+                    const road=new THREE.Mesh(new THREE.BoxGeometry(18,0.25,48),new THREE.MeshStandardMaterial({color:0xb6925f,roughness:1}));
+                    road.position.set(0,0.05,-7);scene.add(road);props.push(road);
+                    const roadEdgeL=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.35,48),new THREE.MeshStandardMaterial({color:0x8f7048}));
+                    roadEdgeL.position.set(-9.5,0.18,-7);scene.add(roadEdgeL);props.push(roadEdgeL);
+                    const roadEdgeR=roadEdgeL.clone();roadEdgeR.position.x=9.5;scene.add(roadEdgeR);props.push(roadEdgeR);
+
+                    function addSideBuilding(x,z,variant=0){
+                        const g=new THREE.Group();
+                        const body=new THREE.Mesh(new THREE.BoxGeometry(8,6,6),new THREE.MeshStandardMaterial({color:variant?0xc59d68:0xd1b27c,roughness:1}));
+                        body.position.y=3;g.add(body);
+                        const roof=new THREE.Mesh(new THREE.ConeGeometry(5.7,2.2,4),new THREE.MeshStandardMaterial({color:variant?0x9c673d:0xa97848}));
+                        roof.rotation.y=Math.PI/4;roof.position.y=7.1;g.add(roof);
+                        const door=new THREE.Mesh(new THREE.BoxGeometry(1.6,3,0.25),new THREE.MeshStandardMaterial({color:0x5b3d28}));
+                        door.position.set(0,1.5,3.05);g.add(door);
+                        for(const wx of [-2.2,2.2]){
+                            const w=new THREE.Mesh(new THREE.BoxGeometry(1.35,1.35,0.18),new THREE.MeshStandardMaterial({color:0x70b9c3}));
+                            w.position.set(wx,3.6,3.08);g.add(w);
+                        }
+                        // Side market awning / counter only — no stalls in the central road.
+                        const awning=new THREE.Mesh(new THREE.BoxGeometry(7.4,0.35,2.3),new THREE.MeshStandardMaterial({color:variant?0x7e3f2f:0x8e5d37}));
+                        awning.position.set(0,4.6,3.85);g.add(awning);
+                        const counter=new THREE.Mesh(new THREE.BoxGeometry(6.6,0.65,1.5),new THREE.MeshStandardMaterial({color:0x7e5736}));
+                        counter.position.set(0,1.4,4.25);g.add(counter);
+                        for(let i=0;i<4;i++){
+                            const jar=new THREE.Mesh(new THREE.CylinderGeometry(0.33,0.42,0.85,10),new THREE.MeshStandardMaterial({color:[0xb97845,0xc98b54,0x8d6a47,0xd0a15d][i]}));
+                            jar.position.set(-2.4+i*1.6,2.15,4.25);g.add(jar);
+                        }
+                        g.position.set(x,0,z);scene.add(g);props.push(g);
+                    }
+
+                    const sideZ=[4,-5,-14,-23,-32];
+                    sideZ.forEach((z,i)=>{addSideBuilding(-14.5,z,i%2);addSideBuilding(14.5,z,(i+1)%2);});
+
+                    // Decorative palms and street posts along the sidewalks.
+                    for(const side of [-1,1]){
+                        for(let i=0;i<5;i++){
+                            const palmTrunk=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.38,4.5,8),new THREE.MeshStandardMaterial({color:0x7a512f}));
+                            palmTrunk.position.set(side*10.7,2.25,2-i*8);scene.add(palmTrunk);props.push(palmTrunk);
+                            const crown=new THREE.Mesh(new THREE.SphereGeometry(1.25,8,6),new THREE.MeshStandardMaterial({color:0x4f7546}));
+                            crown.position.set(side*10.7,5.2,2-i*8);scene.add(crown);props.push(crown);
+                        }
+                    }
+
+                    // People stay on the side walks so the central avenue remains readable.
+                    const citizens=[];
+                    for(let i=0;i<14;i++){
+                        const side=i%2?-1:1;
+                        const o=createRobloxR6({shirtColor:i%3?0xc28b59:0x9a6e49,legColor:0x5b3c25,headColor:0xf0c85a});
+                        o.position.set(side*(11.5+(i%3)*1.1),0,18-Math.floor(i/2)*5.5);
+                        o.rotation.y=side<0?Math.PI/2:-Math.PI/2;
+                        scene.add(o);citizens.push(o);props.push(o);
+                    }
+
+                    // Grand palace directly ahead of the avenue.
+                    const palace=new THREE.Group();
+                    const base=new THREE.Mesh(new THREE.BoxGeometry(20,1.5,8),new THREE.MeshStandardMaterial({color:0xb88a50}));base.position.y=0.75;palace.add(base);
+                    const hall=new THREE.Mesh(new THREE.BoxGeometry(18,8,7),new THREE.MeshStandardMaterial({color:0xe1c58f,roughness:1}));hall.position.y=5;palace.add(hall);
+                    for(let i=-2;i<=2;i++){
+                        const col=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.95,8.5,12),new THREE.MeshStandardMaterial({color:0xf3dfad}));
+                        col.position.set(i*3.2,4.25,3.65);palace.add(col);
+                    }
+                    const palaceRoof=new THREE.Mesh(new THREE.ConeGeometry(10.8,3.6,4),new THREE.MeshStandardMaterial({color:0xc88e4e}));
+                    palaceRoof.rotation.y=Math.PI/4;palaceRoof.position.y=10.8;palace.add(palaceRoof);
+                    const palaceDoor=new THREE.Mesh(new THREE.BoxGeometry(2.6,4.4,0.25),new THREE.MeshStandardMaterial({color:0x5a3b26}));
+                    palaceDoor.position.set(0,2.2,3.65);palace.add(palaceDoor);
+                    palace.position.set(0,0,-40);scene.add(palace);props.push(palace);
+
+                    const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});
+                    m.position.set(0,0,20);scene.add(m);props.push(m);
+                    let t=0;
+                    return {actors:props,update:()=>{
+                        t+=0.03;
+                        // Walk down the avenue, then stop clearly BEFORE the Nile canal/river.
+                        const stopZ=3.8;
+                        if(m.position.z>stopZ+0.15) animateBotWalking(m,0,stopZ,0.03);
+                        else { m.position.z=stopZ; m.rig.rightArmGroup.rotation.x=-0.25+Math.sin(t*1.4)*0.04; }
+                        citizens.forEach((o,i)=>{
+                            const side=i%2?-1:1;
+                            o.rig.rightArmGroup.rotation.x=-0.55+Math.sin(t*2+i)*0.12;
+                            o.rig.leftArmGroup.rotation.x=0.12*Math.sin(t*1.8+i);
+                            o.position.z += (i%3===0?0.008:-0.003);
+                        });
+                    }};
+                }
+            },
+            {
+                title: "4. A First Conversation",
+                desc: "Mohamed approaches two ordinary city residents near a shaded courtyard. He stops facing them, listening as they study the unfamiliar traveler. For the first time, he begins to understand the daily life of a great civilization.",
+                camPos: [0, 9, 23],
+                camLookAt: [0, 4, 0],
+                skyColor: 12955006,
+                setup: () => {
+
+worldGround.material.color.setHex(0x967952);scene.fog.color.setHex(0xc5ad7e);const props=[];
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,6);m.rotation.y=Math.PI;scene.add(m);props.push(m);
+const a=createRobloxR6({shirtColor:0xc49a6c,legColor:0x6b4f2e,headColor:0xf0c85a});a.position.set(-3,0,-1);a.rotation.y=0;scene.add(a);props.push(a);const b=createRobloxR6({shirtColor:0x8f6b4e,legColor:0x5b3c26,headColor:0xf0c85a});b.position.set(3,0,-1);b.rotation.y=0;scene.add(b);props.push(b);
+const canopy=new THREE.Mesh(new THREE.BoxGeometry(12,0.4,7),new THREE.MeshStandardMaterial({color:0x7a5a38}));canopy.position.set(0,6,-1);scene.add(canopy);props.push(canopy);for(let i=0;i<8;i++){const jar=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.5,1,10),new THREE.MeshStandardMaterial({color:0xc88d5a}));jar.position.set(-8+i*2.3,0.5,-3);scene.add(jar);props.push(jar);}let t=0;return{actors:props,update:()=>{t+=0.03;m.rig.head.rotation.y=0.03*Math.sin(t);a.rig.head.rotation.y=0.12*Math.sin(t*1.3);b.rig.head.rotation.y=-0.12*Math.sin(t*1.4);}};
+                }
+            },
+            {
+                title: "5. Sharing Bread and Dates",
+                desc: "Remembering the lessons of the Ooga people, Mohamed offers food from his travel pack to the two residents. He extends his hands and gives them the food directly. Their suspicion softens, and one of them gestures for him to follow.",
+                camPos: [0, 10, 25],
+                camLookAt: [0, 3, 0],
+                skyColor: 14070653,
+                setup: () => {
+
+worldGround.material.color.setHex(0x9f805a);scene.fog.color.setHex(0xd6b37d);const props=[];
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,6);scene.add(m);props.push(m);const a=createRobloxR6({shirtColor:0xc49a6c,legColor:0x6b4f2e,headColor:0xf0c85a});a.position.set(-3,0,0);a.rotation.y=0;scene.add(a);props.push(a);const b=createRobloxR6({shirtColor:0x8f6b4e,legColor:0x5b3c26,headColor:0xf0c85a});b.position.set(3,0,0);b.rotation.y=0;scene.add(b);props.push(b);
+const roomFloor=new THREE.Mesh(new THREE.BoxGeometry(24,.3,18),new THREE.MeshStandardMaterial({color:0xc4a06c}));roomFloor.position.y=.1;scene.add(roomFloor);props.push(roomFloor);
+const roomBack=new THREE.Mesh(new THREE.BoxGeometry(24,11,1),new THREE.MeshStandardMaterial({color:0xb99a70}));roomBack.position.set(0,5.5,-6);scene.add(roomBack);props.push(roomBack);
+const roomL=new THREE.Mesh(new THREE.BoxGeometry(1,11,18),new THREE.MeshStandardMaterial({color:0xa98a65}));roomL.position.set(-12,5.5,0);scene.add(roomL);props.push(roomL);const roomR=roomL.clone();roomR.position.x=12;scene.add(roomR);props.push(roomR);
+const roomRoof=new THREE.Mesh(new THREE.BoxGeometry(26,1,20),new THREE.MeshStandardMaterial({color:0x75523a}));roomRoof.position.y=11;scene.add(roomRoof);props.push(roomRoof);
+const bowl=createHummusBowl();bowl.position.set(-1.3,1.0,3);scene.add(bowl);props.push(bowl);const dates=[];for(let i=0;i<5;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(0.22,8,8),new THREE.MeshStandardMaterial({color:0x6f3f25}));d.position.set(-1+i*0.5,1.25,3);scene.add(d);dates.push(d);props.push(d);}
+let t=0;return{actors:props,update:()=>{t+=0.03;animateBotWalking(m,0,2.2,0.025);if(m.position.z<3)m.rig.rightArmGroup.rotation.x=-1.1+Math.sin(t*2)*0.1;else{m.rig.rightArmGroup.rotation.x=-1.3; a.rig.leftArmGroup.rotation.x=-1.0; b.rig.rightArmGroup.rotation.x=-0.9;}}};
+                }
+            },
+            {
+                title: "6. Learning the Customs",
+                desc: "Mohamed follows the residents through a neighborhood courtyard and watches how people greet one another, carry water, shape clay, and prepare simple meals. He copies small gestures respectfully as the city opens its daily rhythm to him.",
+                camPos: [0, 11, 28],
+                camLookAt: [0, 4, 0],
+                skyColor: 11770995,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8e785a);scene.fog.color.setHex(0xb39c73);const props=[];
+const roomFloor=new THREE.Mesh(new THREE.BoxGeometry(34,.3,24),new THREE.MeshStandardMaterial({color:0xc6a873}));roomFloor.position.y=.1;scene.add(roomFloor);props.push(roomFloor);
+const back=new THREE.Mesh(new THREE.BoxGeometry(34,12,1),new THREE.MeshStandardMaterial({color:0xb89a70}));back.position.set(0,6,-9);scene.add(back);props.push(back);
+const left=new THREE.Mesh(new THREE.BoxGeometry(1,12,24),new THREE.MeshStandardMaterial({color:0xa88a65}));left.position.set(-17,6,0);scene.add(left);props.push(left);const right=left.clone();right.position.x=17;scene.add(right);props.push(right);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(36,1.2,26),new THREE.MeshStandardMaterial({color:0x76543a}));roof.position.y=12;scene.add(roof);props.push(roof);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(-12,0,7);scene.add(m);props.push(m);
+const workers=[];for(let i=0;i<8;i++){const o=createRobloxR6({shirtColor:i%2?0xd1a06a:0xa67c55,legColor:0x5a3c26,headColor:0xf0c85a});o.position.set((i%4)*6-9,0,Math.floor(i/4)*5);scene.add(o);props.push(o);workers.push(o);}
+const jars=[];for(let i=0;i<5;i++){const jar=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.6,1.5,10),new THREE.MeshStandardMaterial({color:0xb56f44}));jar.position.set(-10+i*5,0.75,-4);scene.add(jar);props.push(jar);jars.push(jar);}
+const basin=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.8,0.45,20),new THREE.MeshStandardMaterial({color:0xc7a775}));basin.position.set(7,0.25,-3);scene.add(basin);props.push(basin);
+const clay=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.8,.8,18),new THREE.MeshStandardMaterial({color:0xa95f3f}));clay.position.set(-5,.4,4);scene.add(clay);props.push(clay);
+const foodBaskets=[];for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.7,.9,.7,12),new THREE.MeshStandardMaterial({color:0x9a6a35}));b.position.set(3+i*2,.35,5);scene.add(b);props.push(b);foodBaskets.push(b);}
+// Warm room decoration: woven rugs, wall shelves, hanging cloth, baskets, lamps, and extra pottery.
+const rug=new THREE.Mesh(new THREE.BoxGeometry(9,.12,5),new THREE.MeshStandardMaterial({color:0x8f5b3d}));rug.position.set(0,.18,4.5);scene.add(rug);props.push(rug);
+for(let x=-13;x<=13;x+=6){const shelf=new THREE.Mesh(new THREE.BoxGeometry(4,.22,1.1),new THREE.MeshStandardMaterial({color:0x6d472c}));shelf.position.set(x,4.2,-8.25);scene.add(shelf);props.push(shelf);for(let j=0;j<3;j++){const pot=new THREE.Mesh(new THREE.CylinderGeometry(.28,.38,.65,10),new THREE.MeshStandardMaterial({color:j%2?0xc26f4b:0xb88752}));pot.position.set(x-1.1+j*1.1,4.65,-8.2);scene.add(pot);props.push(pot);}}
+for(const x of [-14,-7,7,14]){const cloth=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.4,.12),new THREE.MeshStandardMaterial({color:x<0?0xc46b4b:0x5d7f72}));cloth.position.set(x,7,-8.35);scene.add(cloth);props.push(cloth);}
+for(const x of [-12,12]){const lamp=createTorch(x,0,1);lamp.position.z=-7.8;lamp.scale.setScalar(.7);scene.add(lamp);props.push(lamp);}
+for(let i=0;i<6;i++){const basket=new THREE.Mesh(new THREE.CylinderGeometry(.55,.7,.55,10),new THREE.MeshStandardMaterial({color:0x8b5a35}));basket.position.set(-13+i*5.2,.28,8);scene.add(basket);props.push(basket);}
+let t=0;return{actors:props,update:()=>{t+=0.03;animateBotWalking(m,-1,2,0.035);m.rig.rightArmGroup.rotation.x=-.65+Math.sin(t*1.8)*.12;workers.forEach((o,i)=>{const phase=i%3;o.rig.rightArmGroup.rotation.x=-.85+Math.sin(t*2.2+i)*.18;o.rig.leftArmGroup.rotation.x=-.55+Math.sin(t*1.7+i)*.15;if(phase===0){o.position.x+=Math.sin(t*.7+i)*.006;}else if(phase===1){o.position.z+=Math.cos(t*.6+i)*.006;}else{o.rig.head.rotation.y=.2*Math.sin(t+i);}});jars.forEach((j,i)=>j.position.y=.75+Math.sin(t*1.5+i)*.05);foodBaskets.forEach((b,i)=>b.position.y=.35+Math.abs(Math.sin(t*1.2+i))*.15);}};
+                }
+            },
+            {
+                title: "7. The Great Market",
+                desc: "The Great Market opens onto a broad Egyptian avenue. Large open-front shops line both sides beneath colorful cloth awnings, with pottery, grain, cloth, baskets, spices, and goods displayed inside. A great pyramid rises at the far end of the avenue while only a few shoppers and sellers bring the market to life.",
+                camPos: [0, 12.5, 37],
+                camLookAt: [0, 5, -7],
+                skyColor: 13673325,
+                setup: () => {
+                    worldGround.material.color.setHex(0xc6a46f);
+                    scene.fog.color.setHex(0xd0a36d);
+                    const props=[];
+
+                    // Low Egyptian market platforms and a clean, wide central avenue.
+                    const road=new THREE.Mesh(new THREE.BoxGeometry(17,.12,58),new THREE.MeshStandardMaterial({color:0xd7b47c,roughness:1}));
+                    road.position.set(0,.06,-3);scene.add(road);props.push(road);
+
+                    const shopTypes=[
+                        ['GRAIN',0xd8b45e,0xb88743],
+                        ['CLOTH',0x8b5a9f,0x6c4b7c],
+                        ['POTTERY',0xc56b3e,0x8b4d32],
+                        ['SPICES',0x7f9a55,0x556b3b],
+                        ['BASKETS',0xb98b4d,0x76552f]
+                    ];
+
+                    // Each side is a row of substantial open-front shops, inspired by the reference image.
+                    const makeMarketShop=(x,z,side,typeIndex)=>{
+                        const g=new THREE.Group();
+                        const wallMat=new THREE.MeshStandardMaterial({color:0xe2c78f,roughness:1});
+                        const darkMat=new THREE.MeshStandardMaterial({color:0x8a603c,roughness:1});
+                        const roofMat=new THREE.MeshStandardMaterial({color:shopTypes[typeIndex][1],roughness:.95});
+
+                        // Raised floor and back wall.
+                        const floor=new THREE.Mesh(new THREE.BoxGeometry(10.5,.35,6.8),new THREE.MeshStandardMaterial({color:0xb58b59,roughness:1}));
+                        floor.position.y=.18;g.add(floor);
+                        const back=new THREE.Mesh(new THREE.BoxGeometry(10.5,6.8,.7),wallMat);
+                        back.position.set(0,3.4,side<0?2.9:-2.9);g.add(back);
+
+                        // Two strong front pillars leave the shop completely open.
+                        for(const zz of [-2.8,2.8]){
+                            const pillar=new THREE.Mesh(new THREE.BoxGeometry(1.0,6.4,1.0),wallMat);
+                            pillar.position.set(0,3.2,zz);
+                            g.add(pillar);
+                        }
+
+                        // Roof slab and projecting striped cloth awning.
+                        const roof=new THREE.Mesh(new THREE.BoxGeometry(11.2,1.0,7.5),wallMat);
+                        roof.position.y=7.0;g.add(roof);
+                        const awn=new THREE.Mesh(new THREE.BoxGeometry(11.8,.35,3.8),roofMat);
+                        awn.position.set(0,6.15,side<0?-3.65:3.65);
+                        g.add(awn);
+
+                        // Awning support poles.
+                        for(const xx of [-4.8,4.8]){
+                            const pole=new THREE.Mesh(new THREE.CylinderGeometry(.11,.13,4.2,8),darkMat);
+                            pole.position.set(xx,4.0,side<0?-4.0:4.0);g.add(pole);
+                        }
+
+                        // Shop counter and goods INSIDE the shop, not in the road.
+                        const counter=new THREE.Mesh(new THREE.BoxGeometry(7.0,.65,1.0),darkMat);
+                        counter.position.set(0,1.15,side<0?-1.7:1.7);g.add(counter);
+                        for(let k=0;k<5;k++){
+                            const item=new THREE.Mesh(new THREE.CylinderGeometry(.3,.42,.7,10),new THREE.MeshStandardMaterial({color:[0xc7923e,0x9b5d3e,0xb8a16b,0x6b8f59,0x7d5a9a][(k+typeIndex)%5]}));
+                            item.position.set(-2.7+k*1.35,1.8,side<0?-1.65:1.65);g.add(item);
+                        }
+
+                        // A hanging cloth/banner gives each shop a strong silhouette.
+                        const banner=new THREE.Mesh(new THREE.BoxGeometry(1.8,2.7,.14),new THREE.MeshStandardMaterial({color:shopTypes[typeIndex][1]}));
+                        banner.position.set(side<0?-4.0:4.0,4.8,side<0?-3.05:3.05);g.add(banner);
+
+                        g.position.set(x,0,z);scene.add(g);props.push(g);
+
+                        // One seller stays inside each shop.
+                        const seller=createRobloxR6({shirtColor:typeIndex%2?0xc68f5f:0x92724e,legColor:0x54351f,headColor:0xf0c85a});
+                        seller.position.set(x+(side<0?-1.0:1.0),.05,z+(side<0?-1.0:1.0));
+                        seller.rotation.y=side<0?Math.PI/2:-Math.PI/2;
+                        scene.add(seller);props.push(seller);
+                    };
+
+                    const zs=[18,8,-2,-12,-22];
+                    zs.forEach((z,i)=>{
+                        makeMarketShop(-14.5,z,-1,i%shopTypes.length);
+                        makeMarketShop(14.5,z,1,(i+2)%shopTypes.length);
+                    });
+
+                    // A few customers only — placed beside shops, never scattered across the road.
+                    const shoppers=[[-9.5,13,1.1],[9.5,3,-1.1],[-9.5,-7,1.1],[9.5,-17,-1.1]];
+                    shoppers.forEach((pos,i)=>{
+                        const o=createRobloxR6({shirtColor:i%2?0x92724e:0xc68f5f,legColor:0x54351f,headColor:0xf0c85a});
+                        o.position.set(pos[0],.05,pos[1]);o.rotation.y=pos[2];scene.add(o);props.push(o);
+                    });
+
+                    // Decorative baskets and jars remain tucked against the shop fronts.
+                    for(const side of [-1,1]){
+                        for(let i=0;i<4;i++){
+                            const basket=new THREE.Mesh(new THREE.CylinderGeometry(.55,.7,.55,10),new THREE.MeshStandardMaterial({color:0x8b5a35}));
+                            basket.position.set(side*10.5, .3, 15-i*10);scene.add(basket);props.push(basket);
+                        }
+                    }
+
+                    // Large pyramid at the end of the market avenue, matching the reference composition.
+                    const pyramid=new THREE.Mesh(new THREE.ConeGeometry(12.5,16,4),new THREE.MeshStandardMaterial({color:0xd5ad72,roughness:1}));
+                    pyramid.rotation.y=Math.PI/4;pyramid.position.set(0,8,-32);scene.add(pyramid);props.push(pyramid);
+                    const pyramidBase=new THREE.Mesh(new THREE.BoxGeometry(25,.8,25),new THREE.MeshStandardMaterial({color:0xc49a61,roughness:1}));
+                    pyramidBase.position.set(0,.4,-32);scene.add(pyramidBase);props.push(pyramidBase);
+                    // Simple stepped entrance in front of the pyramid.
+                    for(let i=0;i<4;i++){
+                        const step=new THREE.Mesh(new THREE.BoxGeometry(5-i*.7,.5,1.3),new THREE.MeshStandardMaterial({color:0xb78d58}));
+                        step.position.set(0,.25+i*.5,-18.5-i*1.0);scene.add(step);props.push(step);
+                    }
+
+                    const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});
+                    m.position.set(0,0,25);scene.add(m);props.push(m);
+                    const stops=[18,10,2,-6,-14,-22];let idx=0,hold=0,t=0;
+                    return{actors:props,update:()=>{
+                        t+=.03;
+                        const target=stops[idx];
+                        const dz=target-m.position.z;
+                        if(Math.abs(dz)>.25){m.position.z+=Math.sign(dz)*.07;animateBotWalking(m,m.position.z,target,.025);}
+                        else{m.position.z=target;hold+=.02;if(hold>1.1){hold=0;idx=Math.min(idx+1,stops.length-1);}}
+                    }};
+                }
+            },
+            {
+                title: "8. The Temple Courtyard",
+                desc: "A guide leads Mohamed into a temple courtyard. Incense smoke rises near carved pillars, priests carry offerings, and musicians play beneath painted walls. Mohamed quietly observes the rituals without interrupting them.",
+                camPos: [0, 12, 29],
+                camLookAt: [0, 6, -3],
+                skyColor: 11573898,
+                setup: () => {
+
+worldGround.material.color.setHex(0x6c665d);scene.fog.color.setHex(0xb09a8a);const props=[];
+for(let i=-2;i<=2;i++){const col=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.5,14,12),new THREE.MeshStandardMaterial({color:0xcfc5b0}));col.position.set(i*7,7,-8);scene.add(col);props.push(col);}
+const templeBack=new THREE.Mesh(new THREE.BoxGeometry(36,12,1.2),new THREE.MeshStandardMaterial({color:0xc7bda8}));templeBack.position.set(0,6,-13);scene.add(templeBack);props.push(templeBack);
+const templeL=new THREE.Mesh(new THREE.BoxGeometry(1.2,12,26),new THREE.MeshStandardMaterial({color:0xbdb29c}));templeL.position.set(-18,6,-1);scene.add(templeL);props.push(templeL);const templeR=templeL.clone();templeR.position.x=18;scene.add(templeR);props.push(templeR);
+for(let x=-15;x<=15;x+=5){const beam=new THREE.Mesh(new THREE.BoxGeometry(4,.7,1),new THREE.MeshStandardMaterial({color:0x8c7458}));beam.position.set(x,12,-1);scene.add(beam);props.push(beam);}
+const altar=new THREE.Mesh(new THREE.BoxGeometry(6,1.2,3),new THREE.MeshStandardMaterial({color:0x907b62}));altar.position.set(0,0.6,-4);scene.add(altar);props.push(altar);for(let i=0;i<6;i++){const o=createRobloxR6({shirtColor:0xf0eee7,legColor:0xb5ab94,headColor:0xf0c85a});o.position.set(i*3-7.5,0,-1);scene.add(o);props.push(o);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,8);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.03;animateBotWalking(m,0,2,0.03);}};
+                }
+            },
+            {
+                title: "9. Meeting the Soldiers",
+                desc: "Outside the city walls, Mohamed encounters a patrol of Egyptian soldiers practicing formation drills. Spears rise together, shields lock into a line, and archers practice coordinated volleys. He is fascinated by the discipline.",
+                camPos: [0, 11, 31],
+                camLookAt: [0, 4, -3],
+                skyColor: 11114103,
+                setup: () => {
+
+worldGround.material.color.setHex(0x7d6d55);scene.fog.color.setHex(0xa99677);const props=[];
+const cityWall=new THREE.Mesh(new THREE.BoxGeometry(50,16,3),new THREE.MeshStandardMaterial({color:0xb8a37d}));cityWall.position.set(0,8,-10);scene.add(cityWall);props.push(cityWall);
+for(let x=-24;x<=24;x+=8){const tower=new THREE.Mesh(new THREE.BoxGeometry(5,20,5),new THREE.MeshStandardMaterial({color:0xa9926d}));tower.position.set(x,10,-11);scene.add(tower);props.push(tower);}
+const troops=[];for(let i=0;i<12;i++){const o=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:i%3===0?'spear':'sword'});o.position.set((i%6)*5.2-13,0,Math.floor(i/6)*5-2);scene.add(o);troops.push(o);props.push(o);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,10);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.05;troops.forEach((o,i)=>{o.rig.rightArmGroup.rotation.x=-0.9+Math.sin(t*2+i)*0.1;o.rig.leftArmGroup.rotation.x=-0.5+Math.sin(t*1.4+i)*0.1;});animateBotWalking(m,0,7,0.025);}};
+                }
+            },
+            {
+                title: "10. Mistaken for a Spy",
+                desc: "The soldiers notice Mohamed watching. One points toward him. Guards approach quickly and accuse the stranger of spying on military drills. Mohamed raises his hands, but the soldiers seize him and lead him away.",
+                camPos: [0, 10, 27],
+                camLookAt: [0, 4, 0],
+                skyColor: 9405302,
+                setup: () => {
+
+worldGround.material.color.setHex(0x6f6b5d);scene.fog.color.setHex(0x8f8376);const props=[];
+// Replace the two isolated stones with one large, believable Egyptian stone wall.
+const wallMat=new THREE.MeshStandardMaterial({color:0x8b8172,roughness:1});
+const stoneWall=new THREE.Mesh(new THREE.BoxGeometry(44,13,2.5),wallMat);stoneWall.position.set(0,6.5,-9);scene.add(stoneWall);props.push(stoneWall);
+for(let row=0;row<4;row++)for(let col=0;col<9;col++){const block=new THREE.Mesh(new THREE.BoxGeometry(4.6,2.4,.18),new THREE.MeshStandardMaterial({color:row%2?0x756d62:0x9a9080,roughness:1}));block.position.set(-18.4+col*4.6+(row%2)*2.3,1.4+row*2.5,-10.3);scene.add(block);props.push(block);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,5);m.rotation.y=0;scene.add(m);props.push(m);
+const guards=[];for(let i=0;i<7;i++){const o=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});scene.add(o);guards.push(o);props.push(o);}
+let t=0;return{actors:props,update:()=>{t+=0.03;const radius=7;guards.forEach((o,i)=>{const a=(i/guards.length)*Math.PI*2 + Math.sin(t*.45)*.03;o.position.set(m.position.x+Math.sin(a)*radius,0,m.position.z+Math.cos(a)*radius);o.rotation.y=Math.atan2(m.position.x-o.position.x,m.position.z-o.position.z);o.rig.rightArmGroup.rotation.x=-1.05+Math.sin(t*1.8+i)*.08;});m.rotation.y=0; m.rig.leftArmGroup.rotation.x=-.55+Math.sin(t*1.4)*.05;}};
+                }
+            },
+            {
+                title: "11. The Holding Courtyard",
+                desc: "Mohamed waits inside a stone courtyard while guards argue over what to do with him. He remains calm, watching the gates, banners, training yard, and the enormous city beyond the walls.",
+                camPos: [0, 10, 25],
+                camLookAt: [0, 4, -2],
+                skyColor: 8093574,
+                setup: () => {
+
+worldGround.material.color.setHex(0x68645b);scene.fog.color.setHex(0x7b7f86);const props=[];
+const wallL=new THREE.Mesh(new THREE.BoxGeometry(3,10,24),new THREE.MeshStandardMaterial({color:0x756b60}));wallL.position.set(-14,5,-3);scene.add(wallL);props.push(wallL);const wallR=wallL.clone();wallR.position.x=14;scene.add(wallR);props.push(wallR);
+const gate=new THREE.Mesh(new THREE.BoxGeometry(10,12,2),new THREE.MeshStandardMaterial({color:0x4d3b2d}));gate.position.set(0,6,-12);scene.add(gate);props.push(gate);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,8);scene.add(m);props.push(m);for(let i=0;i<4;i++){const o=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});o.position.set(i*5-7.5,0,-4);scene.add(o);props.push(o);}let t=0;return{actors:props,update:()=>{t+=0.03;m.rig.head.rotation.y=Math.sin(t)*0.12;}};
+                }
+            },
+                        {
+                title: "12. The Escape Through the City",
+                desc: "A sudden commotion at the outer gate pulls the guards away. Mohamed runs through a huge Egyptian city, racing between markets, houses, carts, columns, and crowded streets while guards chase him from behind but never catch him.",
+                camPos: [0, 12, 38],
+                camLookAt: [0, 5, -4],
+                skyColor: 10190165,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8b6d4e); scene.fog.color.setHex(0xc3a77d); const props=[];
+// Wide, completely open escape avenue. Markets and houses sit OUTSIDE the running lane.
+const road=new THREE.Mesh(new THREE.BoxGeometry(24,0.25,62),new THREE.MeshStandardMaterial({color:0xc9a875})); road.position.set(0,0,1); scene.add(road); props.push(road);
+const curbMat=new THREE.MeshStandardMaterial({color:0x8c6d4b});
+for(const x of [-12.5,12.5]){const curb=new THREE.Mesh(new THREE.BoxGeometry(.55,.55,62),curbMat);curb.position.set(x,.27,1);scene.add(curb);props.push(curb);}
+
+// Larger Egyptian homes pushed well back from the road so nobody can visually run through them.
+const sideMat=new THREE.MeshStandardMaterial({color:0xb98f60,roughness:1});
+const roofMat=new THREE.MeshStandardMaterial({color:0x9d6744,roughness:.95});
+function cityHouse(x,z,s=1){
+  const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.BoxGeometry(7*s,5.2*s,6*s),sideMat); b.position.y=2.6*s; g.add(b);
+  const r=new THREE.Mesh(new THREE.ConeGeometry(4.7*s,2.7*s,4),roofMat); r.rotation.y=Math.PI/4; r.position.y=6.55*s; g.add(r);
+  const d=new THREE.Mesh(new THREE.BoxGeometry(1.25*s,2.35*s,.22*s),new THREE.MeshStandardMaterial({color:0x5b3b25})); d.position.set(0,1.18*s,3.08*s); g.add(d);
+  for(let i=-1;i<=1;i+=2){const w=new THREE.Mesh(new THREE.BoxGeometry(.95*s,.85*s,.22*s),new THREE.MeshStandardMaterial({color:0x7fc7cf}));w.position.set(i*1.65*s,3.05*s,3.08*s);g.add(w);}
+  g.position.set(x,0,z); scene.add(g); props.push(g); return g;
+}
+for(const z of [-20,-5,10,25]){ cityHouse(-19,z,1.05); cityHouse(19,z,1.05); }
+
+// Proper open-front market shops: back wall + two columns + awning + counter + visible goods.
+const marketColors=[0xc85d42,0xd5a33a,0x4d8a72,0x7c6ab0,0x4f86a8,0x9a6b45];
+const marketGoods=[0xc7923e,0x8f6b4b,0xb8a16b,0x6b8f59,0x6b8fb0,0xa45f3f];
+function makeMarketShop(x,z,i,side){
+  const g=new THREE.Group();
+  const back=new THREE.Mesh(new THREE.BoxGeometry(7.2,5.4,.65),new THREE.MeshStandardMaterial({color:0xd7bd8a,roughness:1})); back.position.set(0,2.7,-2.5); g.add(back);
+  const counter=new THREE.Mesh(new THREE.BoxGeometry(6.6,.65,1.8),new THREE.MeshStandardMaterial({color:0x6d4a2d})); counter.position.set(0,1.05,-.15); g.add(counter);
+  const awn=new THREE.Mesh(new THREE.BoxGeometry(7.8,.35,4.2),new THREE.MeshStandardMaterial({color:marketColors[i%marketColors.length],roughness:.9})); awn.position.set(0,4.45,.25); g.add(awn);
+  for(const px of [-3.25,3.25]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.16,.19,4.2,8),new THREE.MeshStandardMaterial({color:0x5b3824}));post.position.set(px,2.25,.25);g.add(post);}
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(3.5,.55,.16),new THREE.MeshStandardMaterial({color:0xf0d7a1})); sign.position.set(0,5.05,-2.83); g.add(sign);
+  for(let j=0;j<4;j++){
+    const jar=new THREE.Mesh(new THREE.CylinderGeometry(.32,.42,.75,10),new THREE.MeshStandardMaterial({color:marketGoods[(i+j)%marketGoods.length]}));
+    jar.position.set(-2.3+j*1.5,1.78,-.05); g.add(jar);
+  }
+  const seller=createRobloxR6({shirtColor:i%2?0xc68f5f:0x92724e,legColor:0x54351f,headColor:0xf0c85a}); seller.position.set(0,0,-1.15); seller.rotation.y=side<0?-Math.PI/2:Math.PI/2; g.add(seller); props.push(seller);
+  g.position.set(x,0,z); scene.add(g); props.push(g); return g;
+}
+for(let i=0;i<5;i++){ makeMarketShop(-16.3,-18+i*10,i,-1); makeMarketShop(16.3,-18+i*10,i+1,1); }
+
+// Small carts stay outside the road edges.
+for(const side of [-1,1]) for(const z of [-13,2,17]){
+  const cart=new THREE.Group();
+  const bed=new THREE.Mesh(new THREE.BoxGeometry(3.2,.5,1.8),new THREE.MeshStandardMaterial({color:0x6f4a2c}));bed.position.y=.9;cart.add(bed);
+  for(const wx of [-1.15,1.15]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,12),new THREE.MeshStandardMaterial({color:0x4f392a}));w.rotation.z=Math.PI/2;w.position.set(wx,.48,.82);cart.add(w);}
+  cart.position.set(side*12.9,0,z);scene.add(cart);props.push(cart);
+}
+
+// A few columns frame the far end without blocking the escape route.
+for(let i=-2;i<=2;i++){const col=new THREE.Mesh(new THREE.CylinderGeometry(.65,.8,7,10),new THREE.MeshStandardMaterial({color:0xd2b67f}));col.position.set(i*5,0,-29);scene.add(col);props.push(col);}
+
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,16);scene.add(m);props.push(m);
+const guards=[];for(let i=0;i<5;i++){const g=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});g.position.set(-3+i*1.5,0,22+i*1.2);scene.add(g);guards.push(g);props.push(g);}
+
+// Hard movement boundary: everyone stays inside the central road and cannot cross a shop wall.
+const moveInEscapeLane=(actor,targetX,targetZ,speed)=>{
+  const safeX=Math.max(-8.8,Math.min(8.8,targetX));
+  animateBotWalking(actor,safeX,targetZ,speed);
+  actor.position.x=Math.max(-9.25,Math.min(9.25,actor.position.x));
+};
+let t=0;return{actors:props,update:()=>{t+=0.03;moveInEscapeLane(m,0,-24,.09);guards.forEach((g,i)=>moveInEscapeLane(g,0,-14+i*2,.07));}};
+
+                }
+            },
+                        {
+                title: "13. The Palace Gates",
+                desc: "At the heart of the city stand enormous palace pylons, carved with Egyptian scenes and guarded by soldiers. Mohamed approaches the monumental entrance and realizes he has reached the center of power.",
+                camPos: [0,15,36],
+                camLookAt: [0,6,-7],
+                skyColor: 13084536,
+                setup: () => {
+
+worldGround.material.color.setHex(0x9b805d); scene.fog.color.setHex(0xcbb48e); const props=[];
+const plaza=new THREE.Mesh(new THREE.BoxGeometry(50,.25,38),new THREE.MeshStandardMaterial({color:0xc9ae7e})); plaza.position.set(0,0,2); scene.add(plaza); props.push(plaza);
+const sideWallMat=new THREE.MeshStandardMaterial({color:0xc7b28d});
+const sideWallL=new THREE.Mesh(new THREE.BoxGeometry(1.5,14,38),sideWallMat);sideWallL.position.set(-24,7,0);scene.add(sideWallL);props.push(sideWallL);const sideWallR=sideWallL.clone();sideWallR.position.x=24;scene.add(sideWallR);props.push(sideWallR);
+const stoneMat=new THREE.MeshStandardMaterial({color:0xd4c29b,roughness:.85});
+function pylon(x){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(11,15,4),stoneMat); body.position.y=7.5; g.add(body);
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(12,1,4.5),new THREE.MeshStandardMaterial({color:0xc2ab7f})); cap.position.y=15.5; g.add(cap);
+ for(let i=0;i<3;i++){const relief=new THREE.Mesh(new THREE.BoxGeometry(2.8,3.5,.15),new THREE.MeshStandardMaterial({color:0xb09a73})); relief.position.set(-3+i*3,7,-2.08); g.add(relief);}
+ g.position.x=x; scene.add(g); props.push(g); return g;
+}
+pylon(-8); pylon(8);
+const central=new THREE.Mesh(new THREE.BoxGeometry(6,10,3.5),stoneMat);central.position.set(0,5,-1);scene.add(central);props.push(central);
+const opening=new THREE.Mesh(new THREE.BoxGeometry(4,8,3.7),new THREE.MeshStandardMaterial({color:0x3c3026}));opening.position.set(0,4,-2.8);scene.add(opening);props.push(opening);
+for(let side of [-1,1]){const ob=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.4,8,12),new THREE.MeshStandardMaterial({color:0xb68d48,metalness:.25}));ob.position.set(side*5.5,4,-4);scene.add(ob);props.push(ob);}
+for(let i=-2;i<=2;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(1.2,5,.8),new THREE.MeshStandardMaterial({color:0x9f7743}));b.position.set(i*3,2.5,-5);scene.add(b);props.push(b);}
+const guards=[];for(let i=0;i<6;i++){const g=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});g.position.set((i%3)*5-5,0,2+Math.floor(i/3)*3);scene.add(g);guards.push(g);props.push(g);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,14);scene.add(m);props.push(m);
+let t=0;return{actors:props,update:()=>{t+=0.03;animateBotWalking(m,0,-1,.028);guards.forEach((g,i)=>g.rig.rightArmGroup.rotation.x=-.45+Math.sin(t*1.6+i)*.08);}};
+
+                }
+            },
+                        {
+                title: "14. The Ruler Hears Mohamed",
+                desc: "Inside the palace, Mohamed stands before the ruler beneath a real roof and surrounded by decorated walls. He raises his hand as he speaks about his journey while the ruler listens from the throne.",
+                camPos: [0,11,29],
+                camLookAt: [0,5,-3],
+                skyColor: 12035468,
+                setup: () => {
+
+worldGround.material.color.setHex(0x7a6a5b); scene.fog.color.setHex(0x9f8d7c); const props=[];
+const floor=new THREE.Mesh(new THREE.BoxGeometry(34,.35,25),new THREE.MeshStandardMaterial({color:0xc6aa78}));floor.position.y=.1;scene.add(floor);props.push(floor);
+const back=new THREE.Mesh(new THREE.BoxGeometry(34,14,1),new THREE.MeshStandardMaterial({color:0xc7b28d}));back.position.set(0,7,-10);scene.add(back);props.push(back);
+const left=new THREE.Mesh(new THREE.BoxGeometry(1,14,25),new THREE.MeshStandardMaterial({color:0xbda783}));left.position.set(-17,7,0);scene.add(left);props.push(left);
+const right=left.clone();right.position.x=17;scene.add(right);props.push(right);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(36,1.2,27),new THREE.MeshStandardMaterial({color:0x8d6c4b}));roof.position.y=14;scene.add(roof);props.push(roof);
+for(let x=-12;x<=12;x+=6){const c=new THREE.Mesh(new THREE.CylinderGeometry(.65,.8,12,10),new THREE.MeshStandardMaterial({color:0xd2b35e,metalness:.15}));c.position.set(x,6,-8);scene.add(c);props.push(c);}
+const dais=new THREE.Mesh(new THREE.BoxGeometry(12,1.2,6),new THREE.MeshStandardMaterial({color:0xb98b45,metalness:.2}));dais.position.set(0,.6,-6);scene.add(dais);props.push(dais);
+const throne=new THREE.Mesh(new THREE.BoxGeometry(4,6,2.5),new THREE.MeshStandardMaterial({color:0x8f6638}));throne.position.set(0,4,-7);scene.add(throne);props.push(throne);
+const ruler=createRobloxR6({shirtColor:0xffffff,legColor:0x6b4a25,headColor:0xf0c85a,accessoryType:'crown'});ruler.position.set(0,0,-6);scene.add(ruler);props.push(ruler);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,5);m.rotation.y=Math.PI;scene.add(m);props.push(m);
+for(let i=0;i<4;i++){const o=createRobloxR6({shirtColor:0xc8b07b,legColor:0x6b4f2e,headColor:0xf0c85a});o.position.set(i*5-7.5,0,-1);scene.add(o);props.push(o);}
+let t=0;return{actors:props,update:()=>{t+=0.03;m.rig.rightArmGroup.rotation.x=-1.0+Math.sin(t*1.2)*.08;ruler.rig.rightArmGroup.rotation.x=-.25+Math.sin(t)*.05;}};
+
+                }
+            },
+                        {
+                title: "15. Earning the Ruler’s Trust",
+                desc: "The ruler welcomes Mohamed as a guest. Behind them stands the completed palace courtyard with finished walls, columns, roofs, gardens, guards, and workers, showing the scale and organization of the civilization.",
+                camPos: [0,12,33],
+                camLookAt: [0,6,-5],
+                skyColor: 13349759,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8e785b); scene.fog.color.setHex(0xc5ac88); const props=[];
+const courtyard=new THREE.Mesh(new THREE.BoxGeometry(42,.3,30),new THREE.MeshStandardMaterial({color:0xcdb27f}));courtyard.position.y=.1;scene.add(courtyard);props.push(courtyard);
+const wallMat=new THREE.MeshStandardMaterial({color:0xc8b18b});
+for(let side of [-1,1]){const w=new THREE.Mesh(new THREE.BoxGeometry(2,14,30),wallMat);w.position.set(side*20.5,7,-2);scene.add(w);props.push(w);}
+const rear=new THREE.Mesh(new THREE.BoxGeometry(42,11,4),wallMat);rear.position.set(0,5.5,-14);scene.add(rear);props.push(rear);
+for(let x=-12;x<=12;x+=6){const c=new THREE.Mesh(new THREE.CylinderGeometry(.65,.8,10,10),new THREE.MeshStandardMaterial({color:0xd1b25b}));c.position.set(x,5,-11.5);scene.add(c);props.push(c);}
+const palace=new THREE.Group();const pb=new THREE.Mesh(new THREE.BoxGeometry(20,8,7),new THREE.MeshStandardMaterial({color:0xd7c29d}));pb.position.y=4;palace.add(pb);const pr=new THREE.Mesh(new THREE.BoxGeometry(22,1,8),new THREE.MeshStandardMaterial({color:0xb18b57}));pr.position.y=8.5;palace.add(pr);palace.position.set(0,0,-12);scene.add(palace);props.push(palace);
+for(let i=-2;i<=2;i++){const p=new THREE.Mesh(new THREE.ConeGeometry(1.3,3,4),new THREE.MeshStandardMaterial({color:0x3f8b6d}));p.position.set(i*5,1.5,7);scene.add(p);props.push(p);}
+const ruler=createRobloxR6({shirtColor:0xffffff,legColor:0x6b4a25,headColor:0xf0c85a,accessoryType:'crown'});ruler.position.set(0,0,-3);scene.add(ruler);props.push(ruler);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,7);scene.add(m);props.push(m);
+for(let i=0;i<6;i++){const g=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});g.position.set(-12+i*4.8,0,2);scene.add(g);props.push(g);}
+for(let i=0;i<6;i++){const w=createRobloxR6({shirtColor:0xc49a6c,legColor:0x5b3c25,headColor:0xf0c85a});w.position.set(-12+i*5,0,11);scene.add(w);props.push(w);}
+let t=0;return{actors:props,update:()=>{t+=.03;animateBotWalking(m,0,2,.02);ruler.rig.rightArmGroup.rotation.x=-.4+Math.sin(t)*.06;}};
+
+                }
+            },
+            {
+                title: "16. Learning Egyptian Warfare",
+                desc: "Mohamed is allowed to train beside the soldiers. He studies shield walls, spear formations, marching signals, and disciplined movement. Archers fire into targets as the infantry advances in organized lines.",
+                camPos: [0, 12, 31],
+                camLookAt: [0, 4, -3],
+                skyColor: 9409653,
+                setup: () => {
+
+worldGround.material.color.setHex(0x6e754f);scene.fog.color.setHex(0x8f9475);const props=[];
+const troops=[];for(let i=0;i<12;i++){const o=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:i%2?'sword':'spear'});o.position.set((i%6)*5-13,0,Math.floor(i/6)*6-4);scene.add(o);troops.push(o);props.push(o);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(-12,0,10);scene.add(m);props.push(m);const targets=[];for(let i=0;i<4;i++){const tar=createTarget(10,-7+i*4);scene.add(tar);targets.push(tar);props.push(tar);}const arrows=[];let t=0;return{actors:props,update:()=>{t+=0.03;animateBotWalking(m,2,6,0.03);troops.forEach((o,i)=>{o.rig.rightArmGroup.rotation.x=-1.0+Math.sin(t*2+i)*0.2;});if(t%2<0.05)targets.forEach((tar,i)=>{const a=createArrow(new THREE.Vector3(5,3.2,-7+i*4),new THREE.Vector3(10,2.3,-7+i*4));scene.add(a);arrows.push(a);props.push(a);});arrows.forEach(a=>{a.userData.t=(a.userData.t||0)+0.05;if(a.userData.t<1)a.position.lerpVectors(a.userData.from||a.position,a.userData.to||a.position,a.userData.t);});}};
+                }
+            },
+            {
+                title: "17. Egyptian Engineering",
+                desc: "Engineers show Mohamed how workers move giant stones with ramps, rollers, ropes, and coordinated crews. He watches a foundation rise, columns get positioned, and a stone lintel settle into place in a visible step-by-step construction process.",
+                camPos: [0, 15, 36],
+                camLookAt: [0, 6, -3],
+                skyColor: 13675901,
+                setup: () => {
+                    worldGround.material.color.setHex(0x9a7f5b);scene.fog.color.setHex(0xd0ad7d);const props=[];
+                    const site=new THREE.Mesh(new THREE.BoxGeometry(34,0.5,18),new THREE.MeshStandardMaterial({color:0xb69a6b}));site.position.set(0,0.25,-2);scene.add(site);props.push(site);
+                    const ramp=new THREE.Mesh(new THREE.BoxGeometry(28,2,8),new THREE.MeshStandardMaterial({color:0x8c7555}));ramp.rotation.z=-0.12;ramp.position.set(0,2,-5);scene.add(ramp);props.push(ramp);
+                    const foundation=[];for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(4,1.1,3),new THREE.MeshStandardMaterial({color:0xb7a888}));b.position.set(-10+i*4,0.7,-9);scene.add(b);foundation.push(b);props.push(b);}
+                    const blocks=[];for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(3.4,2.2,3.2),new THREE.MeshStandardMaterial({color:0xc0b190}));b.position.set(-6+i*4,1.1,-1);scene.add(b);blocks.push(b);props.push(b);}
+                    const columns=[];for(let i=0;i<3;i++){const c=new THREE.Mesh(new THREE.CylinderGeometry(1,1.15,8,12),new THREE.MeshStandardMaterial({color:0xd6c8a7}));c.position.set(-5+i*5,0.1,3);scene.add(c);columns.push(c);props.push(c);}const lintel=new THREE.Mesh(new THREE.BoxGeometry(17,1.8,2.2),new THREE.MeshStandardMaterial({color:0xc6b89a}));lintel.position.set(0,0.9,3);scene.add(lintel);props.push(lintel);
+                    const rollers=[];for(let i=0;i<7;i++){const r=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.28,3.6,10),new THREE.MeshStandardMaterial({color:0x6e4a32}));r.rotation.z=Math.PI/2;r.position.set(-6+i*2,0.38,-3);scene.add(r);rollers.push(r);props.push(r);}
+                    const workers=[];for(let i=0;i<10;i++){const o=createRobloxR6({shirtColor:i%2?0xb58c60:0x9f7953,legColor:0x5d3d25,headColor:0xf0c85a});o.position.set((i%5)*6-12,0,6+Math.floor(i/5)*3);scene.add(o);workers.push(o);props.push(o);}const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(15,0,10);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.03;foundation.forEach((b,i)=>{b.position.y=0.55+(t>i*0.45?0.12:0);});blocks.forEach((b,i)=>{const p=Math.min(1,Math.max(0,(t-2-i*0.8)/2));b.position.y=1.1+p*3.5;b.position.z=-1-p*1.8;});columns.forEach((c,i)=>{const p=Math.min(1,Math.max(0,(t-5-i*0.9)/2));c.scale.y=0.18+0.82*p;c.position.y=0.6+(4*p);});const lp=Math.min(1,Math.max(0,(t-8)/2.5));lintel.position.y=0.9+7.4*lp;lintel.rotation.z=(1-lp)*0.18;workers.forEach((o,i)=>{const side=i<5?-7:7;animateBotWalking(o,side,(i%5)*2-4,0.014);o.rig.rightArmGroup.rotation.x=-0.7+Math.sin(t*2+i)*0.15;});animateBotWalking(m,9,6,0.02);}};
+                }
+            },
+                        {
+                title: "18. The Great Flood",
+                desc: "A sudden flood breaks over the lower city. The Nile rises visibly through the streets while families climb onto rooftops, boats move between homes, and soldiers and workers race to protect the city.",
+                camPos: [0,13,35],
+                camLookAt: [0,6,-4],
+                skyColor: 6256512,
+                setup: () => {
+
+worldGround.material.color.setHex(0x6d685d); scene.fog.color.setHex(0x667b83); const props=[];
+const water=new THREE.Mesh(new THREE.PlaneGeometry(60,45),new THREE.MeshStandardMaterial({color:0x2f86b5,transparent:true,opacity:.9,roughness:.25}));water.rotation.x=-Math.PI/2;water.position.set(0,.15,-2);scene.add(water);props.push(water);
+function floodHouse(x,z){
+ const g=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(5,5,5),new THREE.MeshStandardMaterial({color:0xb98f62}));b.position.y=2.5;g.add(b);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(3.8,2.4,4),new THREE.MeshStandardMaterial({color:0x9b6745}));r.rotation.y=Math.PI/4;r.position.y=6.2;g.add(r);
+ const d=new THREE.Mesh(new THREE.BoxGeometry(1.1,2.2,.2),new THREE.MeshStandardMaterial({color:0x5b3b25}));d.position.set(0,1.1,2.55);g.add(d);
+ g.position.set(x,0,z);scene.add(g);props.push(g);return g;
+}
+const houses=[];for(let row=0;row<2;row++)for(let i=0;i<5;i++)houses.push(floodHouse(-18+i*9,-11+row*13));
+const boats=[];for(let i=0;i<3;i++){const b=createCanoe(-12+i*12,3+i*2);scene.add(b);boats.push(b);props.push(b);}
+const people=[];for(let i=0;i<10;i++){const p=createRobloxR6({shirtColor:i%2?0x355d50:0xc49a6c,legColor:0x5b3c26,headColor:0xf0c85a});p.position.set((i%5)*8-16,5.5,(-10+Math.floor(i/5)*13));scene.add(p);people.push(p);props.push(p);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(-12,5.5,2);scene.add(m);props.push(m);
+let t=0;return{actors:props,update:()=>{t+=.03;water.position.y=.15+Math.min(4.7,t*.045);boats.forEach((b,i)=>{b.position.x+=.012*(i%2?1:-1);b.position.z+=Math.sin(t+i)*.006;});people.forEach((p,i)=>p.rig.rightArmGroup.rotation.x=-.6+Math.sin(t*2+i)*.15);m.rig.rightArmGroup.rotation.x=-.7+Math.sin(t*1.8)*.1;}};
+
+                }
+            },
+            {
+                title: "19. Mohamed Helps the Engineers",
+                desc: "Mohamed joins the emergency crews. He carries baskets of earth, helps set a line of wooden stakes, and works beside engineers as barriers are built one section at a time to hold back the floodwater.",
+                camPos: [0, 13, 31],
+                camLookAt: [0, 4, -2],
+                skyColor: 6716287,
+                setup: () => {
+                    worldGround.material.color.setHex(0x6f6655);scene.fog.color.setHex(0x667b7f);const props=[];
+                    const wetGround=new THREE.Mesh(new THREE.BoxGeometry(34,0.35,18),new THREE.MeshStandardMaterial({color:0x57554b,roughness:1}));wetGround.position.set(0,0.18,-1);scene.add(wetGround);props.push(wetGround);
+                    const flood=new THREE.Mesh(new THREE.BoxGeometry(34,0.2,8),new THREE.MeshStandardMaterial({color:0x357fb5,transparent:true,opacity:0.75}));flood.position.set(0,0.3,-8);scene.add(flood);props.push(flood);
+                    const barriers=[];for(let i=0;i<8;i++){const panel=new THREE.Mesh(new THREE.BoxGeometry(3.2,1.7,0.55),new THREE.MeshStandardMaterial({color:0x765438,roughness:1}));panel.position.set(-14+i*4,0.85,-5);scene.add(panel);barriers.push(panel);props.push(panel);}
+                    const stakes=[];for(let i=0;i<10;i++){const st=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.18,2.6,8),new THREE.MeshStandardMaterial({color:0x5b3a24}));st.position.set(-14+i*3.1,0.0,-3.5);scene.add(st);stakes.push(st);props.push(st);}
+                    const sacks=[];for(let i=0;i<14;i++){const s=new THREE.Mesh(new THREE.BoxGeometry(1.0,0.8,1.0),new THREE.MeshStandardMaterial({color:0xb99f77}));s.position.set(-12+(i%7)*4,0.4,2+Math.floor(i/7)*2);scene.add(s);sacks.push(s);props.push(s);}
+                    const workers=[];for(let i=0;i<10;i++){const o=createRobloxR6({shirtColor:i%2?0xc49a6c:0x355d50,legColor:0x5b3c26,headColor:0xf0c85a});o.position.set((i%5)*6-12,0,7+Math.floor(i/5)*3);scene.add(o);workers.push(o);props.push(o);}const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(-14,0,10);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.03;barriers.forEach((b,i)=>{const p=Math.min(1,Math.max(0,(t-i*0.55)/1.0));b.scale.y=0.2+0.8*p;});stakes.forEach((st,i)=>{const p=Math.min(1,Math.max(0,(t-3-i*0.25)/0.8));st.scale.y=0.15+0.85*p;st.position.y=1.3*(p-1);});sacks.forEach((s,i)=>{const p=Math.min(1,Math.max(0,(t-6-i*0.25)/0.5));s.position.y=0.4+0.8*(1-p);});workers.forEach((o,i)=>{animateBotWalking(o,(i%5)*6-12,4+(i%2)*2,0.015);o.rig.rightArmGroup.rotation.x=-0.8+Math.sin(t*2+i)*0.12;});animateBotWalking(m,-4,4,0.018);}};
+                }
+            },
+                        {
+                title: "20. The Flood Recedes",
+                desc: "After the long struggle, the water finally falls. Families stand on the roofs of their homes and watch the streets reappear as the flood retreats, revealing the city beneath it.",
+                camPos: [0,13,34],
+                camLookAt: [0,6,-4],
+                skyColor: 10139808,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8d8067); scene.fog.color.setHex(0xa6b7a7); const props=[];
+const water=new THREE.Mesh(new THREE.PlaneGeometry(60,42),new THREE.MeshStandardMaterial({color:0x2f86b5,transparent:true,opacity:.86,roughness:.25}));water.rotation.x=-Math.PI/2;water.position.set(0,5.3,-2);scene.add(water);props.push(water);
+function roofHouse(x,z){
+ const g=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(5,5,5),new THREE.MeshStandardMaterial({color:0xb98f62}));b.position.y=2.5;g.add(b);
+ const r=new THREE.Mesh(new THREE.ConeGeometry(3.8,2.4,4),new THREE.MeshStandardMaterial({color:0x9b6745}));r.rotation.y=Math.PI/4;r.position.y=6.2;g.add(r);
+ const d=new THREE.Mesh(new THREE.BoxGeometry(1.1,2.2,.2),new THREE.MeshStandardMaterial({color:0x5b3b25}));d.position.set(0,1.1,2.55);g.add(d);
+ g.position.set(x,0,z);scene.add(g);props.push(g);return g;
+}
+const houses=[];for(let row=0;row<2;row++)for(let i=0;i<5;i++)houses.push(roofHouse(-18+i*9,-11+row*13));
+const people=[];for(let i=0;i<8;i++){const p=createRobloxR6({shirtColor:i%2?0x355d50:0xc49a6c,legColor:0x5b3c26,headColor:0xf0c85a});p.position.set(-18+(i%4)*12,6.5,-8+Math.floor(i/4)*13);scene.add(p);people.push(p);props.push(p);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,6.5,4);scene.add(m);props.push(m);
+const boat=createCanoe(-12,2);scene.add(boat);props.push(boat);
+let t=0;return{actors:props,update:()=>{t+=.03;const waterY=Math.max(.12,5.3-t*.32);water.position.y=waterY;const roofProgress=1-Math.max(0,Math.min(1,(waterY-.12)/5.18));people.forEach((p,i)=>{p.position.y=6.5-5.6*roofProgress;p.rig.rightArmGroup.rotation.x=-.35+Math.sin(t*2+i)*.18;p.rig.leftArmGroup.rotation.x=-.15+Math.sin(t*1.6+i)*.12;if(roofProgress>0.15)p.position.z+=Math.sin(t*.8+i)*.003;});m.position.y=6.5-5.6*roofProgress;animateBotWalking(m,4,4,.018);}};
+
+                }
+            },
+            {
+                title: "21. Mohamed Becomes Trusted",
+                desc: "The ruler publicly thanks Mohamed for helping during the crisis. Workers and soldiers applaud while the ruler gives him a simple Egyptian sash as a sign of trust. Mohamed realizes that service can open doors that force never could.",
+                camPos: [0, 12, 29],
+                camLookAt: [0, 4, -2],
+                skyColor: 12626564,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8d775c);scene.fog.color.setHex(0xc0aa84);const props=[];
+for(let side of [-1,1]){for(let i=0;i<4;i++){const house=new THREE.Mesh(new THREE.BoxGeometry(6,5,5),new THREE.MeshStandardMaterial({color:0xc8a776}));house.position.set(side*(13+i*6),2.5,-4+i*4);scene.add(house);props.push(house);const roof=new THREE.Mesh(new THREE.ConeGeometry(4.2,2.4,4),new THREE.MeshStandardMaterial({color:0x986542}));roof.rotation.y=Math.PI/4;roof.position.set(side*(13+i*6),6.2,-4+i*4);scene.add(roof);props.push(roof);const market=new THREE.Mesh(new THREE.BoxGeometry(5,.5,3),new THREE.MeshStandardMaterial({color:i%2?0x9c6044:0xb57c45}));market.position.set(side*(11+i*6),1.1,6);scene.add(market);props.push(market);}}
+const dais=new THREE.Mesh(new THREE.BoxGeometry(14,1.5,7),new THREE.MeshStandardMaterial({color:0xc9a64f,metalness:0.2}));dais.position.set(0,0.75,-6);scene.add(dais);props.push(dais);const ruler=createRobloxR6({shirtColor:0xffffff,legColor:0x6b4a25,headColor:0xf0c85a,accessoryType:'crown'});ruler.position.set(0,1.5,-6);scene.add(ruler);props.push(ruler);const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,5);scene.add(m);props.push(m);const sash=new THREE.Mesh(new THREE.BoxGeometry(0.5,3,0.2),new THREE.MeshStandardMaterial({color:0xd7b24c,metalness:0.35}));sash.position.set(0,4.1,5.2);scene.add(sash);props.push(sash);for(let i=0;i<12;i++){const o=createRobloxR6({shirtColor:i%2?0x355d50:0xc49a6c,legColor:0x5b3c26,headColor:0xf0c85a});o.position.set((i%6)*5.5-13.5,0,Math.floor(i/6)*4);scene.add(o);props.push(o);}let t=0;return{actors:props,update:()=>{t+=0.03;sash.position.y=3.2+Math.sin(t)*0.15;}};
+                }
+            },
+            {
+                title: "22. Chariots and Battlefield Strategy",
+                desc: "Mohamed is shown Egyptian chariots: horses pull light frames while trained fighters practice turning, braking, and firing bows from moving platforms. He learns that speed, formation, and communication can be as important as strength.",
+                camPos: [0, 11, 34],
+                camLookAt: [0, 4, -2],
+                skyColor: 13082735,
+                setup: () => {
+
+worldGround.material.color.setHex(0x9b774f);scene.fog.color.setHex(0xc7a06f);const props=[];
+const horses=[];for(let i=0;i<3;i++){const h=createHorse({bodyColor:0x7b5a3f,maneColor:0x2c1b11});h.position.set(-12+i*10,0,-4);scene.add(h);horses.push(h);props.push(h);const r=createRobloxR6({shirtColor:0x8f6a43,legColor:0x5a3b25,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});r.position.set(-0.1,1.8,0);h.add(r);props.push(r);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,10);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.04;horses.forEach((h,i)=>{h.position.x+=0.035;h.userData.legs.forEach((l,j)=>l.rotation.x=Math.sin(t*5+j)*0.28);});animateBotWalking(m,3,6,0.03);}};
+                }
+            },
+            {
+                title: "23. Building with Stone",
+                desc: "Engineers take Mohamed to a massive construction site. The building is assembled in stages: foundation blocks are laid, walls rise, columns are lifted, a stone lintel settles into place, and a final roof line completes the structure.",
+                camPos: [0, 15, 35],
+                camLookAt: [0, 6, -3],
+                skyColor: 12755056,
+                setup: () => {
+                    worldGround.material.color.setHex(0x8e7553);scene.fog.color.setHex(0xc2a070);const props=[];
+                    const foundation=[];for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(4,1.1,4),new THREE.MeshStandardMaterial({color:0xb8aa8e}));b.position.set(-10+i*4,0.55,-8);scene.add(b);foundation.push(b);props.push(b);}
+                    const wallBlocks=[];for(let layer=0;layer<3;layer++)for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(3.6,1.5,3.2),new THREE.MeshStandardMaterial({color:0xc2b394}));b.position.set(-9+i*3.6,1.5+layer*1.5,-3);scene.add(b);wallBlocks.push(b);props.push(b);}
+                    const columns=[];for(let i=-2;i<=2;i++){const c=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.05,8,12),new THREE.MeshStandardMaterial({color:0xd5c8a8}));c.position.set(i*4.5,0.1,3.5);c.scale.y=0.15;scene.add(c);columns.push(c);props.push(c);}
+                    const lintel=new THREE.Mesh(new THREE.BoxGeometry(22,1.8,2.6),new THREE.MeshStandardMaterial({color:0xc6b89a}));lintel.position.set(0,9.2,3.5);lintel.rotation.z=0.18;scene.add(lintel);props.push(lintel);
+                    const roof=new THREE.Mesh(new THREE.BoxGeometry(24,1.4,5.5),new THREE.MeshStandardMaterial({color:0x9f8969}));roof.position.set(0,10.4,0);roof.scale.y=0.05;scene.add(roof);props.push(roof);
+                    const workers=[];for(let i=0;i<10;i++){const o=createRobloxR6({shirtColor:0xb58c60,legColor:0x5b3d25,headColor:0xf0c85a});o.position.set((i%5)*6-12,0,8+Math.floor(i/5)*2.8);scene.add(o);workers.push(o);props.push(o);}const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(15,0,10);scene.add(m);props.push(m);let t=0;return{actors:props,update:()=>{t+=0.03;foundation.forEach((b,i)=>{b.position.y=0.55+0.3*Math.min(1,Math.max(0,t-i*0.25));});wallBlocks.forEach((b,i)=>{const p=Math.min(1,Math.max(0,(t-1-i*0.13)/1.2));b.position.y=1.1+(Math.floor(i/6))*1.5*p+0.4;if(p<1)b.position.x=(i%6)*3.6-9;});columns.forEach((c,i)=>{const p=Math.min(1,Math.max(0,(t-4-i*0.35)/1.6));c.scale.y=0.15+0.85*p;c.position.y=0.6+3.4*p;});const lp=Math.min(1,Math.max(0,(t-7)/1.8));lintel.rotation.z=0.18*(1-lp);lintel.position.y=3.5+5.7*lp;const rp=Math.min(1,Math.max(0,(t-9)/1.6));roof.scale.y=0.05+0.95*rp;workers.forEach((o,i)=>{animateBotWalking(o,(i%5)*6-12,5+(i%2)*2,0.014);o.rig.rightArmGroup.rotation.x=-0.8+Math.sin(t*2+i)*0.12;});animateBotWalking(m,9,6,0.02);}};
+                }
+            },
+                        {
+                title: "24. The House of Knowledge",
+                desc: "Mohamed enters a grand House of Knowledge with solid walls, a roof, beams, shelves, scribes, maps, tablets, and rows of books. He sees how knowledge is stored, copied, and shared.",
+                camPos: [0,12,30],
+                camLookAt: [0,6,-3],
+                skyColor: 10981235,
+                setup: () => {
+
+worldGround.material.color.setHex(0x6f655c); scene.fog.color.setHex(0x8f8477); const props=[];
+const floor=new THREE.Mesh(new THREE.BoxGeometry(38,.3,28),new THREE.MeshStandardMaterial({color:0xc4a675}));floor.position.y=.1;scene.add(floor);props.push(floor);
+const wallMat=new THREE.MeshStandardMaterial({color:0xbca77f});
+const back=new THREE.Mesh(new THREE.BoxGeometry(38,13,1),wallMat);back.position.set(0,6.5,-11);scene.add(back);props.push(back);
+const l=new THREE.Mesh(new THREE.BoxGeometry(1,13,28),wallMat);l.position.set(-19,6.5,0);scene.add(l);props.push(l);const r=l.clone();r.position.x=19;scene.add(r);props.push(r);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(40,1.2,30),new THREE.MeshStandardMaterial({color:0x77543b}));roof.position.y=13.3;scene.add(roof);props.push(roof);
+for(let side of [-1,1])for(let i=0;i<3;i++){const shelf=new THREE.Mesh(new THREE.BoxGeometry(8,5,.7),new THREE.MeshStandardMaterial({color:0x6c452c}));shelf.position.set(side*9,2.8+i*2.2,-5+i%2*5);scene.add(shelf);props.push(shelf);for(let j=0;j<6;j++){const book=new THREE.Mesh(new THREE.BoxGeometry(.45,1.3,.8),new THREE.MeshStandardMaterial({color:[0x8f5f3d,0x6e7e5d,0xb58a49][j%3]}));book.position.set(side*9-3+j*1.2,1.1+i*2.2,-4.4+i%2*5);scene.add(book);props.push(book);}}
+for(let i=0;i<5;i++){const s=createRobloxR6({shirtColor:0xd9c7a3,legColor:0x5b3d25,headColor:0xf0c85a});s.position.set(-10+i*5,0,2);scene.add(s);props.push(s);const desk=new THREE.Mesh(new THREE.BoxGeometry(4,1,2),new THREE.MeshStandardMaterial({color:0x6e4a32}));desk.position.set(-10+i*5,.5,4);scene.add(desk);props.push(desk);}
+for(let i=0;i<3;i++){const map=new THREE.Mesh(new THREE.BoxGeometry(4,.08,3),new THREE.MeshStandardMaterial({color:0xd7c58e}));map.position.set(-7+i*7,.9,-1);scene.add(map);props.push(map);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,10);scene.add(m);props.push(m);
+let t=0;return{actors:props,update:()=>{t+=.03;animateBotWalking(m,0,3,.025);}};
+
+                }
+            },
+                        {
+                title: "25. A Civilization Built to Endure",
+                desc: "From above the growing district, Mohamed sees builders completing a huge neighborhood. Houses rise one after another, roofs settle into place, gates are built, and workers spread across the settlement.",
+                camPos: [0,18,44],
+                camLookAt: [0,5,-5],
+                skyColor: 11967094,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8a7457); scene.fog.color.setHex(0xb69a76); const props=[];
+const road=new THREE.Mesh(new THREE.BoxGeometry(18,.25,48),new THREE.MeshStandardMaterial({color:0xc7a572}));road.position.set(0,.1,-1);scene.add(road);props.push(road);
+const cityWallMat=new THREE.MeshStandardMaterial({color:0x9f8b68});const wallBack=new THREE.Mesh(new THREE.BoxGeometry(52,11,2.5),cityWallMat);wallBack.position.set(0,5.5,-25);scene.add(wallBack);props.push(wallBack);for(let x=-24;x<=24;x+=8){const wt=new THREE.Mesh(new THREE.BoxGeometry(4,14,4),cityWallMat);wt.position.set(x,7,-26);scene.add(wt);props.push(wt);}
+function makeHome(x,z){
+ const g=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(6,4.5,5.5),new THREE.MeshStandardMaterial({color:0xc8ad7b}));b.position.y=2.25;g.add(b);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(4.4,2.8,4),new THREE.MeshStandardMaterial({color:0x9f6f47}));roof.rotation.y=Math.PI/4;roof.position.y=5.9;g.add(roof);
+ const door=new THREE.Mesh(new THREE.BoxGeometry(1.1,2.3,.2),new THREE.MeshStandardMaterial({color:0x60402b}));door.position.set(0,1.15,2.8);g.add(door);
+ for(let sx of [-1,1]){const w=new THREE.Mesh(new THREE.BoxGeometry(.9,.8,.2),new THREE.MeshStandardMaterial({color:0x82c6ce}));w.position.set(sx*1.5,3,2.8);g.add(w);}
+ g.position.set(x,0,z);g.scale.setScalar(.05);scene.add(g);props.push(g);return g;
+}
+const homes=[];const positions=[];
+for(let row=0;row<4;row++)for(let col=0;col<5;col++){const x=-18+col*9;const z=-18+row*10+(row%2?3:0);if(Math.abs(x)<5 && row<3)continue;positions.push([x,z]);}
+positions.slice(0,20).forEach(p=>homes.push(makeHome(p[0],p[1])));
+const builders=[];for(let i=0;i<12;i++){const w=createRobloxR6({shirtColor:i%2?0xb58c60:0x9f7953,legColor:0x5d3d25,headColor:0xf0c85a});w.position.set((i%6)*6-15,0,8+Math.floor(i/6)*3);scene.add(w);builders.push(w);props.push(w);}
+const soldiers=[];for(let i=0;i<5;i++){const s=createRobloxR6({shirtColor:0x355d50,legColor:0x4b3a2a,headColor:0xf0c85a,accessoryType:'helmet',weapon:'spear'});s.position.set(-20+i*5,0,-23);scene.add(s);soldiers.push(s);props.push(s);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,13);scene.add(m);props.push(m);
+let t=0;return{actors:props,update:()=>{t+=.03;homes.forEach((h,i)=>{const p=Math.min(1,Math.max(0,(t-i*.28)/1.7));h.scale.setScalar(.05+.95*p);});builders.forEach((w,i)=>{animateBotWalking(w,(i%6)*5.5-13,3+(i%3)*2,.016);w.rig.rightArmGroup.rotation.x=-.85+Math.sin(t*2+i)*.15;});animateBotWalking(m,0,5,.018);}};
+
+                }
+            },
+                        {
+                title: "26. The Farewell from Egypt",
+                desc: "After months of learning, Mohamed says farewell to the ruler. A grand completed palace rises behind them while servants bring food, water, a map, and tools for the road.",
+                camPos: [0,14,36],
+                camLookAt: [0,6,-7],
+                skyColor: 12823939,
+                setup: () => {
+
+worldGround.material.color.setHex(0x8e795a); scene.fog.color.setHex(0xbca884); const props=[];
+const palaceBack=new THREE.Mesh(new THREE.BoxGeometry(42,18,5),new THREE.MeshStandardMaterial({color:0xd0bd98}));palaceBack.position.set(0,9,-12);scene.add(palaceBack);props.push(palaceBack);
+for(let side of [-1,1]){const gateWall=new THREE.Mesh(new THREE.BoxGeometry(16,16,5),new THREE.MeshStandardMaterial({color:0xc9b58f}));gateWall.position.set(side*24,8,-11);scene.add(gateWall);props.push(gateWall);}const gateTop=new THREE.Mesh(new THREE.BoxGeometry(18,3,5.5),new THREE.MeshStandardMaterial({color:0xb39b73}));gateTop.position.set(0,17,-11);scene.add(gateTop);props.push(gateTop);
+for(let x=-12;x<=12;x+=6){const c=new THREE.Mesh(new THREE.CylinderGeometry(.8,.95,12,12),new THREE.MeshStandardMaterial({color:0xd0b15e}));c.position.set(x,6,-9);scene.add(c);props.push(c);}
+const roof=new THREE.Mesh(new THREE.BoxGeometry(36,1.3,7),new THREE.MeshStandardMaterial({color:0x8b6847}));roof.position.set(0,14,-12);scene.add(roof);props.push(roof);
+for(let side of [-1,1])for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(5,6,5),new THREE.MeshStandardMaterial({color:0xc39a6b}));b.position.set(side*(15-i*5),3,-3-i*2);scene.add(b);props.push(b);}
+const ruler=createRobloxR6({shirtColor:0xffffff,legColor:0x6b4a25,headColor:0xf0c85a,accessoryType:'crown'});ruler.position.set(0,0,-2);scene.add(ruler);props.push(ruler);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,8);scene.add(m);props.push(m);
+const items=[];for(let i=0;i<5;i++){const c=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.2,1.8),new THREE.MeshStandardMaterial({color:[0x8b5a2b,0xa56b45,0xc9a35e,0x6b7280,0x6b8f5e][i]}));c.position.set(-6+i*3,0.6,3);scene.add(c);items.push(c);props.push(c);}
+let t=0;return{actors:props,update:()=>{t+=.03;m.rig.rightArmGroup.rotation.x=-.8+Math.sin(t*1.5)*.08;ruler.rig.rightArmGroup.rotation.x=-.4+Math.sin(t)*.06;}};
+
+                }
+            },
+                        {
+                title: "27. Leaving the City",
+                desc: "Mohamed walks through the monumental palace gates one final time. The pylons are covered with carved panels, banners, columns, and guardian statues, while the great Egyptian city stretches behind him.",
+                camPos: [0,15,38],
+                camLookAt: [0,7,-8],
+                skyColor: 13215865,
+                setup: () => {
+
+worldGround.material.color.setHex(0xa07f58); scene.fog.color.setHex(0xc4a77b); const props=[];
+const plaza=new THREE.Mesh(new THREE.BoxGeometry(50,.25,42),new THREE.MeshStandardMaterial({color:0xc7a777}));plaza.position.y=.1;scene.add(plaza);props.push(plaza);
+const stone=new THREE.MeshStandardMaterial({color:0xd0bc92});
+function detailedPylon(x){
+ const g=new THREE.Group();const b=new THREE.Mesh(new THREE.BoxGeometry(12,16,4),stone);b.position.y=8;g.add(b);
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(13,.9,4.5),new THREE.MeshStandardMaterial({color:0xb59a6d}));cap.position.y=16.4;g.add(cap);
+ for(let row=0;row<3;row++)for(let col=0;col<2;col++){const relief=new THREE.Mesh(new THREE.BoxGeometry(3.5,3,.18),new THREE.MeshStandardMaterial({color:0xb19c78}));relief.position.set(-3+col*6,4+row*4,-2.1);g.add(relief);}
+ g.position.x=x;scene.add(g);props.push(g);
+}
+detailedPylon(-9);detailedPylon(9);
+// Palace walls now continue outward from both ends of the gate instead of ending in open space.
+for(const side of [-1,1]){
+ const wall=new THREE.Mesh(new THREE.BoxGeometry(14,10,2.8),stone);wall.position.set(side*22,5,-3.8);scene.add(wall);props.push(wall);
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(14.8,.8,3.4),new THREE.MeshStandardMaterial({color:0xb59a6d}));cap.position.set(side*22,10.4,-3.8);scene.add(cap);props.push(cap);
+ const endTower=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.5,13,10),stone);endTower.position.set(side*29,6.5,-3.8);scene.add(endTower);props.push(endTower);
+}
+const center=new THREE.Mesh(new THREE.BoxGeometry(7,11,3.5),stone);center.position.set(0,5.5,-1);scene.add(center);props.push(center);
+const gate=new THREE.Mesh(new THREE.BoxGeometry(4.5,9,3.7),new THREE.MeshStandardMaterial({color:0x463528}));gate.position.set(0,4.5,-3);scene.add(gate);props.push(gate);
+for(let side of [-1,1]){const s=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.8,6,8),new THREE.MeshStandardMaterial({color:0xb8a178}));s.position.set(side*6.2,3,-4);scene.add(s);props.push(s);}
+for(let i=-2;i<=2;i++){const banner=new THREE.Mesh(new THREE.PlaneGeometry(1.8,5),new THREE.MeshStandardMaterial({color:i%2?0x9f3f32:0xd2b44d,side:THREE.DoubleSide}));banner.position.set(i*5,10,-4.3);scene.add(banner);props.push(banner);}
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,0,16);scene.add(m);props.push(m);
+for(let i=0;i<8;i++){const p=createRobloxR6({shirtColor:i%2?0x355d50:0xc49a6c,legColor:0x5b3c26,headColor:0xf0c85a});p.position.set((i%4)*7-10,0,5+Math.floor(i/4)*4);scene.add(p);props.push(p);}
+let t=0;return{actors:props,update:()=>{t+=.03;animateBotWalking(m,0,-14,.04);}};
+
+                }
+            },
+                        {
+                title: "28. A Boat Beyond the Nile",
+                desc: "Mohamed reaches a real riverside dock. He loads his supplies, walks onto the waiting boat, sits inside it, and pushes away from the shore as Egypt fades behind him.",
+                camPos: [0,11,34],
+                camLookAt: [0,5,-4],
+                skyColor: 9417125,
+                setup: () => {
+
+worldGround.material.color.setHex(0x77936e); scene.fog.color.setHex(0x9ab8aa); const props=[];
+const water=new THREE.Mesh(new THREE.PlaneGeometry(80,42),new THREE.MeshStandardMaterial({color:0x2f86b5,roughness:.25}));water.rotation.x=-Math.PI/2;water.position.set(0,.0,-7);scene.add(water);props.push(water);
+const dock=new THREE.Mesh(new THREE.BoxGeometry(28,.6,5),new THREE.MeshStandardMaterial({color:0x765035}));dock.position.set(0,.35,7);scene.add(dock);props.push(dock);
+for(let i=-5;i<=5;i+=2){const post=new THREE.Mesh(new THREE.CylinderGeometry(.18,.22,3,8),new THREE.MeshStandardMaterial({color:0x5b3a24}));post.position.set(i,1,6);scene.add(post);props.push(post);}
+for(let i=0;i<8;i++){const crate=new THREE.Mesh(new THREE.BoxGeometry(1.3,1.1,1.3),new THREE.MeshStandardMaterial({color:i%2?0x8b5a2b:0xb47a45}));crate.position.set(-10+i*2.7,.8,5.5);scene.add(crate);props.push(crate);}
+for(let i=0;i<14;i++){const r=new THREE.Mesh(new THREE.CylinderGeometry(.08,.12,2.4,6),new THREE.MeshStandardMaterial({color:0x5e7f4f}));r.position.set(-18+i*2.7,1,-12+(i%3)*2);scene.add(r);props.push(r);}
+const boat=createCanoe(-8,-1);scene.add(boat);props.push(boat);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(-13,0,6);scene.add(m);props.push(m);
+let t=0,boarded=false;return{actors:props,update:()=>{t+=.03;if(!boarded){const moving=animateBotWalking(m,-8,-.2,.032);if(!moving){boarded=true;m.position.set(boat.position.x,1.25,boat.position.z);m.rotation.y=Math.PI;}}else{boat.position.x+=.035;boat.position.z-=.015;m.position.x=boat.position.x;m.position.z=boat.position.z+.35;m.rig.rightArmGroup.rotation.x=-.35+Math.sin(t*2)*.05;}}};
+
+                }
+            },
+            {
+                title: "29. What Egypt Taught Him",
+                desc: "As the boat moves away, Mohamed thinks about everything he has learned: discipline from soldiers, organization from engineers, writing from scribes, planning from rulers, and cooperation from ordinary workers. He is not yet ready to build his own civilization.",
+                camPos: [0, 9, 30],
+                camLookAt: [0, 4, -3],
+                skyColor: 8361893,
+                setup: () => {
+
+worldGround.material.color.setHex(0x587568);scene.fog.color.setHex(0x7f97a5);const props=[];
+const water=new THREE.Mesh(new THREE.PlaneGeometry(90,60),new THREE.MeshStandardMaterial({color:0x2e79a8,roughness:0.3}));water.rotation.x=-Math.PI/2;water.position.y=0;scene.add(water);props.push(water);const boat=createCanoe(0,4);scene.add(boat);props.push(boat);const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,1.3,4);scene.add(m);props.push(m);for(let i=0;i<8;i++){const w=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.25,1.8),new THREE.MeshStandardMaterial({color:0xc69c61}));w.position.set(-7+i*2,0.2,1);scene.add(w);props.push(w);}let t=0;return{actors:props,update:()=>{t+=0.03;boat.position.x+=0.04;boat.position.z-=0.03;m.position.x=boat.position.x;m.position.z=boat.position.z+0.4;}};
+                }
+            },
+                        {
+                title: "30. Beyond the Horizon",
+                desc: "Mohamed sails alone into the open ocean. Egypt is now far behind him. The sea stretches endlessly in every direction, and something lies beyond the horizon—but he cannot yet see what.",
+                camPos: [7,11,36],
+                camLookAt: [0,4,2],
+                skyColor: 9417898,
+                setup: () => {
+worldGround.material.color.setHex(0x587568); scene.fog.color.setHex(0x8da5a8); const props=[];
+const water=new THREE.Mesh(new THREE.PlaneGeometry(130,100),new THREE.MeshStandardMaterial({color:0x2f86b5,roughness:.2,metalness:.02}));water.rotation.x=-Math.PI/2;water.position.y=0;scene.add(water);props.push(water);
+const boat=createCanoe(0,8);scene.add(boat);props.push(boat);
+const m=createRobloxR6({shirtColor:0x86a96b,legColor:0x5a3b28,headColor:0xf0c85a,isChild:false});m.position.set(0,1.3,8.35);scene.add(m);props.push(m);
+const wake=[];for(let i=0;i<12;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(.45+(i%3)*.22,.055,6,14),new THREE.MeshBasicMaterial({color:0xdff8ff,transparent:true,opacity:.38}));ring.rotation.x=Math.PI/2;ring.position.set((i%4-1.5)*.8,.12,10+i*.9);scene.add(ring);wake.push(ring);props.push(ring);}
+for(let i=0;i<18;i++){const wave=new THREE.Mesh(new THREE.BoxGeometry(2.2+(i%3)*.7,.035,.12),new THREE.MeshBasicMaterial({color:0xdff8ff,transparent:true,opacity:.18}));wave.position.set(-22+(i%9)*5,.08,-20+Math.floor(i/9)*30);scene.add(wave);props.push(wave);}
+let t=0;return{actors:props,update:()=>{t+=.03;boat.position.x+=.035;boat.position.z-=.045;boat.rotation.y=Math.sin(t*.8)*.025;boat.position.y=.08+Math.sin(t*1.8)*.05;m.position.x=boat.position.x;m.position.z=boat.position.z+.35;m.position.y=1.3+Math.sin(t*1.8)*.04;m.rig.rightArmGroup.rotation.x=-.35+Math.sin(t*2)*.05;wake.forEach((r,i)=>{r.position.x=boat.position.x+(i%4-1.5)*.8;r.position.z=boat.position.z+1.5+i*.65;r.scale.setScalar(1+Math.sin(t*1.5+i)*.08);});}};
+                }
+            },
+        ];
+
+        let currentSceneIndex = 0;
+        let activeSceneInstance = null;
+        let autoPlay = true;
+        let narratorEnabled = true;
+        let sceneStartTime = Date.now();
+        let narratorVoice = null;
+        let narratorUnlocked = false;
+
+        function loadNarratorVoice() {
+            if (!('speechSynthesis' in window)) return;
+            const voices = window.speechSynthesis.getVoices();
+            if (!voices.length) return;
+            narratorVoice = voices.find(v => /^en(-|_)/i.test(v.lang) && /Natural|Google UK English Male|Google US English|Microsoft David|Microsoft Mark|Daniel|Alex/i.test(v.name))
+                || voices.find(v => /^en(-|_)/i.test(v.lang) && /Google|Microsoft|Samantha|Daniel|Alex/i.test(v.name))
+                || voices.find(v => /^en(-|_)/i.test(v.lang))
+                || voices[0];
+        }
+
+        function speakScene(data) {
+            if (!narratorEnabled || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            loadNarratorVoice();
+            const utterance = new SpeechSynthesisUtterance(`${data.title}. ${data.desc}`);
+            if (narratorVoice) utterance.voice = narratorVoice;
+            utterance.lang = narratorVoice?.lang || 'en-US';
+            // Speak briskly enough to finish before the next scene while keeping a natural cadence.
+            const wordCount = `${data.title} ${data.desc}`.trim().split(/\s+/).length;
+            const targetSeconds = getSceneDurationMs(currentSceneIndex) / 1000 * 0.88;
+            const neededRate = wordCount / (targetSeconds * 2.55);
+            utterance.rate = Math.min(1.55, Math.max(1.25, neededRate));
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+            utterance.onstart = () => { narratorUnlocked = true; };
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function toggleNarrator() {
+            narratorEnabled = !narratorEnabled;
+            const btn = document.getElementById('narrator-btn');
+            btn.innerText = `Narrator: ${narratorEnabled ? 'ON' : 'OFF'}`;
+            if (narratorEnabled) {
+                narratorUnlocked = true;
+                speakScene(storyData[currentSceneIndex]);
+            } else if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = loadNarratorVoice;
+            loadNarratorVoice();
+        }
+
+        function clearCurrentScene() {
+            if (activeSceneInstance && activeSceneInstance.actors) {
+                activeSceneInstance.actors.forEach(actor => scene.remove(actor));
+            }
+            for (let i = scene.children.length - 1; i >= 0; i--) {
+                const child = scene.children[i];
+                if (child !== worldGround && child !== sun && child !== ambientLight) {
+                    scene.remove(child);
+                }
+            }
+        }
+
+        function addBox(props, x, y, z, sx, sy, sz, color, rough=0.9){
+            const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color,roughness:rough}));
+            m.position.set(x,y,z);scene.add(m);props.push(m);return m;
+        }
+        function addCylinder(props,x,y,z,r,h,color){
+            const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.08,h,10),new THREE.MeshStandardMaterial({color,roughness:0.9}));
+            m.position.set(x,y,z);scene.add(m);props.push(m);return m;
+        }
+        function addPalm(props,x,z,scale=1){
+            const trunk=addCylinder(props,x,3.2*scale,z,0.35*scale,6.4*scale,0x6b4b2c);
+            const crown=new THREE.Mesh(new THREE.SphereGeometry(1.9*scale,9,9),new THREE.MeshStandardMaterial({color:0x3f7348,roughness:0.9}));
+            crown.position.set(x,6.7*scale,z);scene.add(crown);props.push(crown);
+        }
+        function polishEgyptScene(index, inst){
+            const props=inst && inst.actors ? inst.actors : [];
+            // Add visible environmental anchors so every scene matches its caption and never feels empty.
+            if(index===0){
+                // reinforce Nile arrival with delta vegetation, banks, temple silhouettes and sails
+                for(let i=0;i<10;i++){const reed=addCylinder(props,-22+i*4,1,-9+(i%2)*2,0.07,2.6,0x557744);reed.rotation.z=(i%2?-0.15:0.12);}
+                addBox(props,0,1,-21,32,2,9,0xa88d64); addBox(props,-18,3,-21,2,4,12,0x7f6b50); addBox(props,18,3,-21,2,4,12,0x7f6b50);
+                for(let i=-2;i<=2;i++) addPalm(props,i*7, -19,0.85);
+            } else if(index===1){
+                addBox(props,-22,2,-12,7,4,7,0xbca681); addBox(props,22,2,-12,7,4,7,0xbca681);
+                for(let i=-20;i<=20;i+=8){addCylinder(props,i,2.2,4,0.18,4.4,0x5b3824);}
+                for(let i=0;i<6;i++){addBox(props,-20+i*8,0.9,5.5,3,0.5,0.5,0x5b3824);}
+                for(let i=-15;i<=15;i+=10)addPalm(props,i,-13,0.65);
+            } else if(index===2){
+                // dense stone city: houses, canal and street props behind Mohamed
+                const canal=new THREE.Mesh(new THREE.BoxGeometry(28,0.22,5),new THREE.MeshStandardMaterial({color:0x318fc1,roughness:0.2}));canal.position.set(0,0.12,1);scene.add(canal);props.push(canal);
+                for(let i=0;i<8;i++){addBox(props,(i%4)*9-13.5,2,-17+Math.floor(i/4)*8,5,4,5,0xb89163);addBox(props,(i%4)*9-13.5,4.5,-17+Math.floor(i/4)*8,5.5,1.2,5.5,0x8b6a47);}
+                for(let i=0;i<10;i++) addCylinder(props,(i%5)*7-14,1,-2+Math.floor(i/5)*5,0.25,2,0x71563e);
+                addPalm(props,-17,-5,0.7); addPalm(props,17,-5,0.7);
+            } else if(index===3){
+                addBox(props,-9,2,-5,5,4,4,0xb79369);addBox(props,9,2,-5,5,4,4,0xb79369);addBox(props,0,0.5,4,14,1,6,0x7c6145);
+                for(let i=0;i<6;i++) addCylinder(props,-10+i*4,1.1,-4,0.35,2.2,0xc28d58);
+            } else if(index===4){
+                addBox(props,0,0.4,2,10,0.8,4,0x6e4a31); for(let i=0;i<3;i++) addBox(props,-4+i*4,1.2,0.2,1.2,0.5,1.2,0x8b5a2b); addPalm(props,-8,-5,0.75);addPalm(props,8,-5,0.75);
+            } else if(index===5){
+                addBox(props,-9,0.5,-6,5,1,4,0xb27a4e);addBox(props,9,0.5,-6,5,1,4,0xb27a4e);for(let i=0;i<5;i++){addCylinder(props,-8+i*4,0.8,5,0.45,1.6,0xb56f44);} addBox(props,0,0.2,-2,5,0.4,3,0x8e6b4a);
+            } else if(index===6){
+                for(let i=0;i<12;i++){addCylinder(props,-18+i*3.2,1.2,4-(i%3)*5,0.28,2.4,i%2?0x805232:0x9f6c40);} addBox(props,0,0.7,-22,40,1.4,1.5,0x6f4f36);
+                for(let i=-15;i<=15;i+=10){const scale=0.8;addPalm(props,i,-17,scale);}
+            } else if(index===7){
+                addBox(props,-14,0.8,-2,5,1.6,3,0x8c7555);addBox(props,14,0.8,-2,5,1.6,3,0x8c7555);for(let i=-12;i<=12;i+=6){addCylinder(props,i,1,-6,0.4,2,0xd8c7a9);}
+            } else if(index===8){
+                addBox(props,-18,0.5,-8,4,1,4,0x836b52);addBox(props,18,0.5,-8,4,1,4,0x836b52);
+                for(let i=0;i<6;i++){const target=addBox(props,-12+i*5.0,2,-9,3.5,3.5,0.4,0xd9d0bd);target.userData.target=true;}
+                for(let i=-12;i<=12;i+=6) addBox(props,i,0.7,4,4,1.2,3,0x6c5540);
+            } else if(index===9){
+                addBox(props,-14,3,-6,6,6,2,0x786d61);addBox(props,14,3,-6,6,6,2,0x786d61);
+                for(let i=0;i<5;i++) addCylinder(props,-12+i*6,2,-4,0.22,4,0x6a4b34);
+            } else if(index===10){
+                addBox(props,-5,0.5,4,6,1,4,0x7d6e5d);addBox(props,5,0.5,4,6,1,4,0x7d6e5d);for(let i=-10;i<=10;i+=5) addCylinder(props,i,3,-8,0.14,6,0x6e4e37);
+            } else if(index===11){
+                // Distant city silhouettes only; the detailed markets are built in Scene 12 itself.
+                addBox(props,-27,4,-22,5,8,5,0xb18c63); addBox(props,27,4,-22,5,8,5,0xb18c63);
+                addBox(props,-27,3,-4,5,6,5,0xc29a68); addBox(props,27,3,-4,5,6,5,0xc29a68);
+                for(let i=-3;i<=3;i+=2){addCylinder(props,i*7,2,-30,.28,4,0x6f4e32);}
+            } else if(index===12){
+                addBox(props,-18,4,-10,5,8,2,0xbda67a);addBox(props,18,4,-10,5,8,2,0xbda67a);for(let i=-12;i<=12;i+=6)addCylinder(props,i,4,-11,0.18,8,0xd0b15e);
+            } else if(index===13){
+                for(let i=-12;i<=12;i+=6){addCylinder(props,i,2,-2,0.9,4,0xc9b07b);}addBox(props,0,0.2,6,12,0.4,4,0x8a6b4d);addPalm(props,-14,-8,0.75);addPalm(props,14,-8,0.75);
+            } else if(index===14){
+                addBox(props,-12,1,-2,5,2,4,0x7d6148);addBox(props,12,1,-2,5,2,4,0x7d6148);for(let i=-10;i<=10;i+=5)addBox(props,i,0.3,7,2,0.6,2,0x8b5a2b);
+            } else if(index===15){
+                // training ground: targets, archery wall, barracks and chariots
+                for(let i=-12;i<=12;i+=6)addBox(props,i,2,-7,3.5,4,0.5,0xcfc3ad);for(let i=0;i<4;i++){addCylinder(props,-15+i*10,1,4,0.22,2,0x5f422b);addBox(props,-15+i*10,2.3,4,3,0.7,0.6,0x9d774d);}addBox(props,0,1,-14,30,2,2,0x826e54);
+            } else if(index===16){
+                addBox(props,-15,4,-10,4,8,4,0xb69a72);addBox(props,0,4,-11,4,8,4,0xb69a72);addBox(props,15,4,-10,4,8,4,0xb69a72);
+                for(let i=-12;i<=12;i+=6){addCylinder(props,i,2,-2,0.3,4,0x6a4e35);}for(let i=-12;i<=12;i+=8){const r=addBox(props,i,1,6,5,0.5,1,0x6f4e37);}
+            } else if(index===17){
+                // city under flood: houses + people on raised mounds + small boats
+                for(let i=-12;i<=12;i+=6)addBox(props,i,0.6,8,5,1.2,5,0x6e6255);for(let i=-2;i<=2;i++)addBox(props,i*8,3,-10,6,6,5,0xb69a72);for(let i=0;i<3;i++){const b=createCanoe(-12+i*12,3);b.position.y=0.6;scene.add(b);props.push(b);}
+            } else if(index===18){
+                for(let i=0;i<6;i++){addBox(props,-18+i*7,0.5,0,4,1,4,0x835d3f);addBox(props,-18+i*7,1.5,0,3.6,0.4,0.6,0x6f4e37);}for(let i=0;i<8;i++)addCylinder(props,-14+i*4,0.9,6,0.18,1.8,0x6f4e37);
+            } else if(index===19){
+                for(let i=-15;i<=15;i+=10)addBox(props,i,0.4,-8,6,0.8,5,0x9b8b69);for(let i=0;i<10;i++){addBox(props,-20+(i%5)*10,1.2,4+Math.floor(i/5)*4,3.5,1.8,3.5,0xb18a5e);}for(let i=-10;i<=10;i+=5)addCylinder(props,i,0.7,-2,0.2,1.4,0x6f4e37);
+            } else if(index===20){
+                addBox(props,0,0.4,-8,30,0.8,4,0xd0b98c);for(let i=-14;i<=14;i+=7){addCylinder(props,i,2,-12,0.2,4,0x6f4e37);addBox(props,i,1.5,-10,3,1.5,0.5,0xb18d63);}addPalm(props,-15,-5,0.7);addPalm(props,15,-5,0.7);
+            } else if(index===21){
+                for(let i=-15;i<=15;i+=6)addBox(props,i,1,-3,4,2,2,0x8a6a4a);for(let i=-12;i<=12;i+=4)addCylinder(props,i,3,4,0.18,5,0xb99b66);
+            } else if(index===22){
+                for(let i=0;i<6;i++){addBox(props,-15+i*6,2,-5,4,4,0.5,0xbdb094);addBox(props,-15+i*6,4.8,-5,4.5,0.6,3.8,0x8f6b43);}for(let i=-15;i<=15;i+=6)addCylinder(props,i,2,5,0.2,4,0x765334);for(let i=-12;i<=12;i+=6)addBox(props,i,0.6,5,2.5,1,2.2,0x6a4a31);
+            } else if(index===23){
+                for(let i=-14;i<=14;i+=7)addBox(props,i,0.5,-8,4,1,2,0x6a4a31);for(let i=0;i<8;i++)addBox(props,-14+i*4,0.5,4,1.8,1,1.5,0xb28d63);
+            } else if(index===24){
+                for(let i=-12;i<=12;i+=6)addBox(props,i,1,-4,3.5,2,2,0x6e4a32);for(let i=-10;i<=10;i+=5)addBox(props,i,1.6,4,2.2,0.35,1.2,0xc6a77a);
+            } else if(index===25){
+                for(let i=-15;i<=15;i+=6)addBox(props,i,2,-8,5,4,4,0xbca77f);for(let i=-12;i<=12;i+=4)addCylinder(props,i,1,3,0.2,2,0x6f4e37);
+            } else if(index===26){
+                for(let i=-12;i<=12;i+=6)addBox(props,i,0.4,2,4,0.8,3,0x7b5e42);for(let i=-15;i<=15;i+=7)addPalm(props,i,-8,0.6);
+            } else if(index===27){
+                const water=new THREE.Mesh(new THREE.PlaneGeometry(75,34),new THREE.MeshStandardMaterial({color:0x327fb3,roughness:0.2}));water.rotation.x=-Math.PI/2;water.position.set(0,0,-4);scene.add(water);props.push(water);for(let i=-15;i<=15;i+=5)addCylinder(props,i,1,5,0.08,2,0x5e7f4f);
+            } else if(index===28){
+                for(let i=-15;i<=15;i+=6)addCylinder(props,i,3,-7,0.14,6,0x6d4d34);for(let i=0;i<5;i++)addBox(props,-12+i*6,0.5,7,3,1,2.5,0x5a3f2b);
+            } else if(index===29){
+                addBox(props,0,0.5,-27,40,1,5,0x9a7e5a);for(let i=-15;i<=15;i+=6)addPalm(props,i,-18,0.55);
+            }
+        }
+
+        function loadScene(index) {
+            clearCurrentScene();
+            currentSceneIndex = index;
+            sceneStartTime = Date.now();
+
+            const data = storyData[index];
+            document.getElementById('scene-title').innerText = data.title;
+            document.getElementById('scene-description').innerText = data.desc;
+            document.getElementById('scene-counter').innerText = `SCENE ${index + 1} / ${storyData.length}`;
+
+            camera.position.set(...data.camPos);
+            camera.lookAt(...data.camLookAt);
+
+            activeSceneInstance = data.setup();
+            polishEgyptScene(index, activeSceneInstance);
+            speakScene(data);
+        }
+
+        function nextScene() {
+            loadScene((currentSceneIndex + 1) % storyData.length);
+        }
+
+        function prevScene() {
+            loadScene((currentSceneIndex - 1 + storyData.length) % storyData.length);
+        }
+
+        function toggleAutoPlay() {
+            autoPlay = !autoPlay;
+            document.getElementById('autoplay-btn').innerText = `Autoplay: ${autoPlay ? 'ON' : 'OFF'}`;
+            sceneStartTime = Date.now();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const elapsed = Date.now() - sceneStartTime;
+            if (autoPlay) {
+                const sceneDuration = getSceneDurationMs(currentSceneIndex);
+                const progress = Math.min((elapsed / sceneDuration) * 100, 100);
+                document.getElementById('progress-bar').style.width = `${progress}%`;
+
+                if (elapsed >= sceneDuration) {
+                    nextScene();
+                }
+            } else {
+                document.getElementById('progress-bar').style.width = `0%`;
+            }
+
+            if (activeSceneInstance && activeSceneInstance.update) {
+                try { activeSceneInstance.update(); } catch (err) { console.error('Scene update error:', err); }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        loadScene(0);
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
